@@ -1,7 +1,8 @@
 import type { Config } from 'tailwindcss'
 
 const config: Config = {
-  darkMode: 'class',
+  // `dark:` styles apply inside .dark, except inside a .light wrapper (login / sign-up stay light in dark mode)
+  darkMode: ['variant', '&:is(.dark *):not(.light *)'],
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',

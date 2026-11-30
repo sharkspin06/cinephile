@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { API_URL } from '@/lib/config';
 import MatchModal from '@/components/MatchModal';
 import { getMyUserId, getSeenMatches, markMatchesSeen } from '@/lib/seenMatches';
+import { useLiveUpdates } from '@/lib/liveEvents';
 
 interface PendingMatch {
   userId: string;
@@ -25,9 +26,9 @@ const photoUrl = (path?: string) =>
       : `${API_URL}${path}`;
 
 /**
- * Shows "It's a match!" for matches made while you were away, e.g. you liked
+ * Shows "It's a match!" for matches made by the other person, e.g. you liked
  * someone first and they liked you back later. Checks when the app opens, on
- * page changes and when you come back to the tab.
+ * page changes, when you come back to the tab, and the moment a match happens.
  */
 export default function MatchWatcher() {
   const pathname = usePathname();
@@ -86,6 +87,9 @@ export default function MatchWatcher() {
   useEffect(() => {
     check();
   }, [check]);
+
+  // Someone liked you back just now: show "It's a match!" straight away
+  useLiveUpdates(['matches'], () => check());
 
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && check();

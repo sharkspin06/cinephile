@@ -119,17 +119,18 @@ function OptionButton({ selected, onClick, children }: {
   onClick: () => void;
   children: React.ReactNode;
 }) {
-  // Same pill as the login fields; the chosen one turns white like the main button
+  // Same pill as the login fields; the chosen one turns dark like the main button
   return (
     <button
       type="button"
       role="radio"
       aria-checked={selected}
       onClick={onClick}
-      className={`h-14 px-4 rounded-full border text-[15px] font-medium transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#ffffff]/20 ${
+      // Centred even when a label is tight for its column (e.g. "Everyone" in a row of three)
+      className={`h-12 min-w-0 px-2 flex items-center justify-center text-center leading-tight rounded-full border text-[15px] font-medium transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300 ${
         selected
-          ? 'bg-[#f5f5f5] text-[#0b0d10] border-[#f5f5f5] font-semibold'
-          : 'bg-[#2a2e35] text-[#f3f4f6] border-[#3a3f47] hover:border-[#4b515a] hover:bg-[#31363e]'
+          ? 'bg-[#1f2937] text-white border-[#1f2937] font-semibold'
+          : 'bg-[#f1f2f4] text-[#1f2937] border-transparent hover:bg-[#e9ebee]'
       }`}
     >
       {children}
@@ -537,8 +538,8 @@ export default function RegisterPage() {
         <div className="space-y-6">
           <div className="text-center">
             <Wordmark className="h-12 sm:h-14 mx-auto mb-5" />
-            <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-white mb-1.5">Create Your Account</h2>
-            <p className="text-gray-400 text-sm">Start your journey to find your perfect match</p>
+            <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-gray-900 mb-1.5">Create Your Account</h2>
+            <p className="text-gray-500 text-sm">Start your journey to find your perfect match</p>
           </div>
 
           <ErrorMessage message={error} />
@@ -588,7 +589,7 @@ export default function RegisterPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="p-2.5 rounded-full text-[#8b93a1] hover:text-[#f3f4f6] hover:bg-[#ffffff]/10 transition-all duration-200 ease-out"
+                  className="p-2.5 rounded-full text-[#6b7280] hover:text-[#111827] hover:bg-black/5 transition-all duration-200 ease-out"
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
@@ -601,7 +602,7 @@ export default function RegisterPage() {
             {sendingCode ? 'Sending code…' : 'Continue'}
           </button>
 
-          <p className="text-center text-sm text-gray-400">
+          <p className="text-center text-sm text-gray-500">
             Already have an account?{' '}
             <Link href="/login" className={AUTH_LINK}>
               Sign in
@@ -617,14 +618,14 @@ export default function RegisterPage() {
       <AuthShell fading={isTransitioning} cardHidden={isStepTransitioning} onBack={handleBack}>
         <div className="space-y-6">
           <div className="text-center">
-            <span className="mx-auto mb-5 flex w-16 h-16 items-center justify-center rounded-full bg-[#2a2e35] border border-[#3a3f47]">
-              <MailCheck className="w-8 h-8 text-[#f3f4f6]" />
+            <span className="mx-auto mb-5 flex w-16 h-16 items-center justify-center rounded-full bg-[#f1f2f4] border border-[#e5e7eb]">
+              <MailCheck className="w-8 h-8 text-[#1f2937]" />
             </span>
-            <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-white mb-1.5">Check your email</h2>
-            <p className="text-gray-400 text-sm">
+            <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-gray-900 mb-1.5">Check your email</h2>
+            <p className="text-gray-500 text-sm">
               We sent a {CODE_LENGTH}-digit code to
               <br />
-              <span className="font-semibold text-[#f3f4f6] break-all">{formData.email.trim()}</span>
+              <span className="font-semibold text-gray-900 break-all">{formData.email.trim()}</span>
             </p>
           </div>
 
@@ -660,7 +661,7 @@ export default function RegisterPage() {
             {verifyingCode ? 'Verifying…' : 'Verify email'}
           </button>
 
-          <div className="text-center text-sm text-gray-400 space-y-2">
+          <div className="text-center text-sm text-gray-500 space-y-2">
             <p>
               Didn&apos;t get a code?{' '}
               {resendIn > 0 ? (
@@ -684,10 +685,10 @@ export default function RegisterPage() {
   }
 
   return (
-    // Always dark, like the first sign-up step, whatever the app theme
-    <div className="dark">
+    // Always light, like the first sign-up step, whatever the app theme
+    <div className="light">
     <div
-      className={`theme-surface min-h-[100dvh] bg-white flex items-start sm:items-center justify-center px-4 pt-12 pb-8 sm:py-8 relative transition-opacity duration-300 ${isTransitioning ? 'opacity-0' : 'opacity-100'}`}
+      className={`min-h-[100dvh] bg-white flex items-start sm:items-center justify-center px-4 pt-12 pb-8 sm:py-8 relative transition-opacity duration-300 ${isTransitioning ? 'opacity-0' : 'opacity-100'}`}
     >
       {/* Creating-account overlay */}
       {loading && (
@@ -893,7 +894,7 @@ export default function RegisterPage() {
                         modes: selected ? current.modes.filter((m) => m !== value) : [...current.modes, value],
                       }));
                     }}
-                    className={`group relative flex flex-col items-start gap-3 p-4 rounded-3xl border text-left transition-all duration-200 active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#ffffff]/20 ${
+                    className={`group relative flex flex-col items-start gap-3 p-4 rounded-3xl border text-left transition-all duration-200 active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300 ${
                       selected ? CARD_ON : CARD_OFF
                     }`}
                   >
@@ -980,13 +981,11 @@ export default function RegisterPage() {
             {/* Search */}
             <div className="relative">
               <div
-                className={`group relative flex items-center rounded-full border bg-[#2a2e35] transition-all duration-200 ${
-                  topFilms.length < FILM_COUNT
-                    ? 'border-[#3a3f47] hover:border-[#4b515a] focus-within:border-[#d1d5db] focus-within:ring-4 focus-within:ring-[#ffffff]/10'
-                    : 'border-[#3a3f47] opacity-60'
+                className={`group relative flex items-center rounded-full border border-transparent bg-[#f1f2f4] transition-colors duration-200 ease-out ${
+                  topFilms.length < FILM_COUNT ? 'hover:bg-[#e9ebee] focus-within:bg-[#e5e7eb]' : 'opacity-60'
                 }`}
               >
-                <Search className="absolute left-5 w-5 h-5 text-[#8b93a1] pointer-events-none transition-colors group-focus-within:text-[#f3f4f6]" />
+                <Search className="absolute left-5 w-5 h-5 text-[#6b7280] pointer-events-none transition-colors group-focus-within:text-[#111827]" />
                 <input
                   ref={filmSearchInput}
                   type="text"
@@ -994,9 +993,9 @@ export default function RegisterPage() {
                   onChange={handleSearchChange}
                   disabled={topFilms.length >= FILM_COUNT}
                   placeholder={topFilms.length >= FILM_COUNT ? 'All 4 films chosen' : 'Search for a film...'}
-                  className="auth-input w-full h-14 pl-[52px] pr-12 bg-transparent outline-none text-[15px] text-[#f3f4f6] disabled:cursor-not-allowed"
+                  className="auth-input w-full h-14 pl-[52px] pr-12 bg-transparent outline-none text-[15px] text-[#111827] placeholder:text-[#6b7280] disabled:cursor-not-allowed"
                 />
-                {searching && <Loader2 className="absolute right-5 w-5 h-5 text-[#8b93a1] animate-spin" />}
+                {searching && <Loader2 className="absolute right-5 w-5 h-5 text-[#6b7280] animate-spin" />}
               </div>
 
               {searchResults.length > 0 && (

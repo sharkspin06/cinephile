@@ -72,8 +72,8 @@ export default function LoginPage() {
       <div className="space-y-6">
         <div className="text-center">
           <Wordmark className="h-12 sm:h-14 mx-auto mb-5" />
-          <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-white mb-1.5">Welcome Back</h2>
-          <p className="text-gray-400 text-sm">Sign in to continue your journey</p>
+          <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-gray-900 mb-1.5">Welcome Back</h2>
+          <p className="text-gray-500 text-sm">Sign in to continue your journey</p>
         </div>
 
         {notice && !error && (
@@ -115,7 +115,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="p-2.5 rounded-full text-[#8b93a1] hover:text-[#f3f4f6] hover:bg-[#ffffff]/10 transition-all duration-200 ease-out"
+                className="p-2.5 rounded-full text-[#6b7280] hover:text-[#111827] hover:bg-black/5 transition-all duration-200 ease-out"
               >
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -125,9 +125,9 @@ export default function LoginPage() {
           <div className="flex items-center justify-between text-sm pt-1">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" className="w-4 h-4 rounded accent-gray-400" />
-              <span className="text-gray-400">Remember me</span>
+              <span className="text-gray-600">Remember me</span>
             </label>
-            <Link href="/forgot-password" className="text-gray-300 hover:text-white font-medium hover:underline">
+            <Link href="/forgot-password" className="text-gray-600 hover:text-gray-900 font-medium hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -138,12 +138,12 @@ export default function LoginPage() {
         </form>
 
         <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-gray-500">
-          <span className="h-px flex-1 bg-white/10" />
+          <span className="h-px flex-1 bg-gray-200" />
           or
-          <span className="h-px flex-1 bg-white/10" />
+          <span className="h-px flex-1 bg-gray-200" />
         </div>
 
-        <p className="text-center text-sm text-gray-400">
+        <p className="text-center text-sm text-gray-500">
           Don't have an account?{' '}
           <Link href="/register" className={AUTH_LINK}>
             Create account

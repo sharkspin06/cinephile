@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Heart, MessageCircle, User, LogOut, Flame } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { clearLocalSession } from '@/lib/safety';
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
+    clearLocalSession();
     router.push('/login');
   };
 
@@ -21,7 +22,7 @@ export default function Navbar() {
   ];
 
   return (
-    <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <nav className="bg-white border-b border-gray-200 sticky top-[var(--safe-top)] z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-end items-center h-16">
 

@@ -12,6 +12,7 @@ import safetyRoutes from './routes/safety.routes';
 import accountRoutes from './routes/account.routes';
 import passRoutes from './routes/pass.routes';
 import betaRoutes from './routes/beta.routes';
+import pushRoutes from './routes/push.routes';
 import { initializeSocket } from './socket/socket';
 
 dotenv.config();
@@ -65,6 +66,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/safety', safetyRoutes);
 app.use('/api/account', accountRoutes);
 app.use('/api/beta', betaRoutes);
+app.use('/api/push', pushRoutes);
 
 // Root endpoint
 app.get('/', (req, res) => {

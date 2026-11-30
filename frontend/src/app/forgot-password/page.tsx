@@ -25,11 +25,11 @@ function ErrorMessage({ message }: { message: string }) {
 function Header({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
     <div className="text-center">
-      <span className="mx-auto mb-5 flex w-16 h-16 items-center justify-center rounded-full bg-[#2a2e35] border border-[#3a3f47] [&>svg]:w-8 [&>svg]:h-8 [&>svg]:text-[#f3f4f6]">
+      <span className="mx-auto mb-5 flex w-16 h-16 items-center justify-center rounded-full bg-[#f1f2f4] border border-[#e5e7eb] [&>svg]:w-8 [&>svg]:h-8 [&>svg]:text-[#1f2937]">
         {icon}
       </span>
-      <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-white mb-1.5">{title}</h2>
-      <p className="text-gray-400 text-sm">{children}</p>
+      <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-gray-900 mb-1.5">{title}</h2>
+      <p className="text-gray-500 text-sm">{children}</p>
     </div>
   );
 }
@@ -174,7 +174,7 @@ export default function ForgotPasswordPage() {
       type="button"
       onClick={() => setShowPassword(!showPassword)}
       aria-label={showPassword ? 'Hide password' : 'Show password'}
-      className="p-2.5 rounded-full text-[#8b93a1] hover:text-[#f3f4f6] hover:bg-[#ffffff]/10 transition-all duration-200 ease-out"
+      className="p-2.5 rounded-full text-[#6b7280] hover:text-[#111827] hover:bg-black/5 transition-all duration-200 ease-out"
     >
       {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
     </button>
@@ -216,7 +216,7 @@ export default function ForgotPasswordPage() {
             {busy ? 'Sending code…' : 'Send code'}
           </button>
 
-          <p className="text-center text-sm text-gray-400">
+          <p className="text-center text-sm text-gray-500">
             Remembered it?{' '}
             <Link href="/login" className={AUTH_LINK}>
               Sign in
@@ -230,7 +230,7 @@ export default function ForgotPasswordPage() {
           <Header icon={<MailCheck />} title="Check your email">
             If an account exists for
             <br />
-            <span className="font-semibold text-[#f3f4f6] break-all">{email.trim()}</span>
+            <span className="font-semibold text-gray-900 break-all">{email.trim()}</span>
             <br />
             we sent it a {CODE_LENGTH}-digit code.
           </Header>
@@ -263,7 +263,7 @@ export default function ForgotPasswordPage() {
             {busy ? 'Checking…' : 'Continue'}
           </button>
 
-          <div className="text-center text-sm text-gray-400 space-y-2">
+          <div className="text-center text-sm text-gray-500 space-y-2">
             <p>
               Didn&apos;t get a code?{' '}
               {resendIn > 0 ? (
@@ -287,7 +287,7 @@ export default function ForgotPasswordPage() {
       {step === 'password' && (
         <form onSubmit={handlePasswordSubmit} className="space-y-6" noValidate>
           <Header icon={<Lock />} title="Create a new password">
-            Choose a new password for <span className="font-semibold text-[#f3f4f6] break-all">{email.trim()}</span>
+            Choose a new password for <span className="font-semibold text-gray-900 break-all">{email.trim()}</span>
           </Header>
 
           <ErrorMessage message={error} />

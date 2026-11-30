@@ -18,6 +18,14 @@ const config: CapacitorConfig = {
         androidScheme: 'http',
         cleartext: true,
       },
+  plugins: {
+    SystemBars: {
+      // Full screen: the page draws under the status bar and pads itself with the safe-area insets
+      // (layout.tsx sets viewport-fit=cover; the hint avoids a layout jump at launch)
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+    },
+  },
 };
 
 export default config;

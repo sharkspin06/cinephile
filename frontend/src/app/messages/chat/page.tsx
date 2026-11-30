@@ -12,6 +12,8 @@ import { socketClient } from '@/lib/socket';
 import { playReceiveSound, playSendSound, unlockSounds } from '@/lib/sounds';
 import { useTheme } from '@/contexts/ThemeContext';
 import ThemeToggle from '@/components/ThemeToggle';
+import { useLiveUpdates } from '@/lib/liveEvents';
+import BottomNav from '@/components/BottomNav';
 
 interface Message {
   id: string;
@@ -85,6 +87,8 @@ function ChatPageContent() {
   
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
+  // On phones the bottom bar hides while the keyboard is up, so the message box sits right on the keyboard
+  const [typing, setTyping] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   // Their full profile, for the sheet that opens from the header
   const [fullProfile, setFullProfile] = useState<SheetProfile | null>(null);
@@ -94,6 +98,9 @@ function ChatPageContent() {
   const [mounted, setMounted] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [likedYouCount, setLikedYouCount] = useState(0);
+  // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
+  useLiveUpdates(['likes'], () => fetchLikedYouCount());
+  useLiveUpdates(['messages'], () => fetchUnreadCount());
   const [showMenu, setShowMenu] = useState(false);
   // Message whose emoji picker is open
   const [reactingTo, setReactingTo] = useState<string | null>(null);
@@ -697,10 +704,10 @@ function ChatPageContent() {
   };
 
   return (
-    <div className={`h-[100dvh] ${isDarkMode ? 'bg-gray-950' : 'bg-gray-50'} flex flex-col`}>
+    <div className={`h-[calc(100dvh-var(--safe-top))] ${isDarkMode ? 'bg-gray-950' : 'bg-gray-50'} flex flex-col`}>
       {/* Header */}
       <header
-        className={`sticky top-0 z-50 backdrop-blur-lg border-b ${
+        className={`sticky top-[var(--safe-top)] z-50 backdrop-blur-lg border-b ${
           isDarkMode ? 'bg-gray-900/90 border-gray-800' : 'bg-white/90 border-gray-100'
         }`}
       >
@@ -793,7 +800,7 @@ function ChatPageContent() {
       </header>
 
       {/* Messages */}
-      <main ref={messagesContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 pt-4 pb-40">
+      <main ref={messagesContainerRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-6">
         <div className="max-w-2xl mx-auto">
           {hasMore && messages.length > 0 && (
             <div className="flex justify-center pb-4">
@@ -1033,27 +1040,30 @@ function ChatPageContent() {
         </div>
       </main>
 
+      {/* Message Input: a floating bubble matching the bottom bar. Part of the page's column, so it always sits
+          right on the bottom bar (or on the keyboard while typing, when the bar hides) */}
+      <div
+        className={`relative shrink-0 z-40 px-4 pt-2 ${typing ? 'pb-[max(0.5rem,var(--safe-bottom))]' : 'pb-0'}`}
+      >
       {/* New messages arrived while scrolled up */}
       {unseenBelow > 0 && (
         <button
           onClick={scrollToBottom}
-          className={`fixed bottom-[156px] left-1/2 -translate-x-1/2 z-40 h-9 px-4 rounded-full text-sm font-semibold shadow-lg animate-fadeIn ${
+          className={`absolute bottom-full mb-3 left-1/2 -translate-x-1/2 z-40 h-9 px-4 rounded-full text-sm font-semibold shadow-lg animate-fadeIn ${
             isDarkMode ? 'bg-gray-100 text-gray-900' : 'bg-[#1f2937] text-white'
           }`}
         >
           {unseenBelow === 1 ? '1 new message' : `${unseenBelow} new messages`} ↓
         </button>
       )}
-
-      {/* Message Input */}
-      <div
-        className={`fixed bottom-[84px] inset-x-0 z-40 backdrop-blur-lg border-t ${
-          isDarkMode ? 'bg-gray-900/90 border-gray-800' : 'bg-white/90 border-gray-100'
-        }`}
-      >
+        <div
+          className={`max-w-md mx-auto rounded-[28px] backdrop-blur-xl shadow-[0_12px_32px_-10px_rgba(0,0,0,0.35)] ring-1 ${
+            isDarkMode ? 'bg-gray-900/90 ring-white/10' : 'bg-white/90 ring-black/5'
+          }`}
+        >
         {/* Photo chosen to send: removed with ✕, sent with the Send button (typed text becomes its caption) */}
         {pendingPhoto && (
-          <div className="max-w-2xl mx-auto px-3 pt-2.5 animate-fadeIn">
+          <div className="px-3 pt-3 animate-fadeIn">
             <div className="relative inline-block">
               <img
                 src={pendingPhoto.previewUrl}
@@ -1071,7 +1081,7 @@ function ChatPageContent() {
             </div>
           </div>
         )}
-        <form onSubmit={handleSendMessage} className="max-w-2xl mx-auto flex items-center gap-2 px-3 py-2.5">
+        <form onSubmit={handleSendMessage} className="flex items-center gap-1 p-1.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -1096,11 +1106,12 @@ function ChatPageContent() {
             enterKeyHint="send"
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
+            onFocus={() => setTyping(window.matchMedia('(pointer: coarse)').matches)}
+            onBlur={() => setTyping(false)}
             placeholder={pendingPhoto ? 'Add a caption…' : userProfile ? `Message ${userProfile.name}…` : 'Type a message…'}
-            className={`flex-1 h-11 px-4 rounded-full text-[15px] outline-none border transition-all duration-200 focus:ring-4 ${
-              isDarkMode
-                ? 'bg-gray-800 border-gray-700 text-gray-100 placeholder-gray-500 focus:border-gray-500 focus:ring-white/5'
-                : 'bg-gray-100 border-transparent text-gray-900 placeholder-gray-400 focus:bg-white focus:border-[#1f2937] focus:ring-[#1f2937]/10'
+            // Plain text inside the bubble: no box, outline or ring of its own
+            className={`flex-1 min-w-0 h-11 px-2 bg-transparent text-[15px] outline-none ${
+              isDarkMode ? 'text-gray-100 placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'
             }`}
           />
           <button
@@ -1118,6 +1129,7 @@ function ChatPageContent() {
             <Send className="w-[18px] h-[18px] -ml-0.5" />
           </button>
         </form>
+        </div>
       </div>
 
       {/* Report / block from the menu; afterwards the chat is gone, so go back to Messages */}
@@ -1158,57 +1170,7 @@ function ChatPageContent() {
       />
 
       {/* Bottom Navigation */}
-      <nav className={`fixed bottom-0 left-0 right-0 ${isDarkMode ? 'bg-gray-900/95' : 'bg-white/95'} backdrop-blur-lg border-t ${isDarkMode ? 'border-gray-800' : 'border-gray-200'} px-4 sm:px-6 py-2 shadow-lg`}>
-        <div className="max-w-md mx-auto flex items-center justify-around">
-          <button 
-            onClick={() => router.push('/home')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <Home className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Home</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/liked-you')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <div className="relative">
-              <Heart className="w-6 h-6 transition-transform duration-300" />
-              {likedYouCount > 0 && (
-                <div className="absolute -top-2 -right-2 bg-[#1f2937] text-white text-[9px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
-                  {likedYouCount > 9 ? '9+' : likedYouCount}
-                </div>
-              )}
-            </div>
-            <span className="text-[10px] font-semibold mt-0.5">Liked</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/discover')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <svg className="w-6 h-6 transition-transform duration-300" viewBox="0 0 24 24" fill="currentColor">
-              <rect x="2" y="6" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="11" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="16" width="20" height="3" rx="1.5"/>
-            </svg>
-            <span className="text-[10px] font-semibold mt-0.5">Discover</span>
-          </button>
-          
-          <button className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'bg-gray-300/10 text-gray-300' : 'bg-[#1f2937]/10 text-[#1f2937]'}`}>
-            <MessageCircle className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Messages</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/matches')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <Users className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Matches</span>
-          </button>
-        </div>
-      </nav>
+      <BottomNav active="messages" isDarkMode={isDarkMode} likedYouCount={likedYouCount} inline hidden={typing} />
 
       {/* Unmatch Confirmation Modal */}
       {showUnmatchModal && (

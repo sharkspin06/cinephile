@@ -343,10 +343,12 @@
 .dark .theme-surface.auth-shell .text-amber-600 { color: #fcd34d; }
 .dark .theme-surface.auth-shell .text-lime-700 { color: #bef264; }
 /* Keep browser autofill from painting fields bright yellow/white */
-.auth-shell input:-webkit-autofill {
-  -webkit-text-fill-color: #f3f4f6;
-  -webkit-box-shadow: 0 0 0 1000px #2a2e35 inset;
-  caret-color: #f3f4f6;
+/* Login / sign-up are always light, even when the app is in dark mode */
+html .light input.auth-input:-webkit-autofill,
+html .light input.auth-field:-webkit-autofill {
+  -webkit-text-fill-color: #111827;
+  -webkit-box-shadow: 0 0 0 1000px #f1f2f4 inset;
+  caret-color: #111827;
 }
 
 @keyframes auth-drift {
@@ -370,6 +372,14 @@
   background-color: #2a2e35;
   color: #f3f4f6;
 }
+.dark .theme-surface input.auth-field:not([type='range']):not([type='checkbox']):not([type='radio']):hover,
+.dark .theme-surface textarea.auth-field:hover {
+  background-color: #31363e;
+}
+.dark .theme-surface input.auth-field:not([type='range']):not([type='checkbox']):not([type='radio']):focus,
+.dark .theme-surface textarea.auth-field:focus {
+  background-color: #353b44;
+}
 .dark .theme-surface input.auth-input::placeholder,
 .dark .theme-surface .auth-field::placeholder { color: #9ca3af; }
 input.auth-input:-webkit-autofill,
@@ -384,3 +394,20 @@ input.auth-field:-webkit-autofill {
   -webkit-box-shadow: 0 0 0 1000px #2a2e35 inset;
   caret-color: #f3f4f6;
 }
+
+/*
+  Full screen on phones: the page draws under the status bar and the gesture bar
+  (viewport-fit=cover in layout.tsx). --safe-top / --safe-bottom are their heights:
+  env() on current Android WebView and iPhone Safari, Capacitor's injected values
+  as a fallback, 0 on desktop. The body starts below the status bar, and
+  <SystemBars> paints a strip behind it so scrolled content never shows under the clock.
+*/
+:root {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+body { padding-top: var(--safe-top); }
+.min-h-screen { min-height: calc(100vh - var(--safe-top)); }
+
+/* Bars pinned to the bottom of the screen stay above the gesture bar */
+.pb-safe { padding-bottom: max(0.5rem, var(--safe-bottom)); }

@@ -11,6 +11,8 @@ import { Capacitor } from '@capacitor/core';
 
 const SPLASH_DURATION_MS = 1800;
 const SPLASH_FADE_MS = 500;
+// Set to true to show the beta sign-up on the website again instead of the account buttons
+const SHOW_BETA_PAGE = true;
 
 function SplashScreen({ visible, animateIn }: { visible: boolean; animateIn: boolean }) {
   const [entered, setEntered] = useState(false);
@@ -100,6 +102,7 @@ export default function Home() {
   // The website (cinephileph.com) shows the beta sign-up; the Android/iOS app keeps the account buttons
   const [isNative, setIsNative] = useState(false);
   const [betaModal, setBetaModal] = useState<BetaModal>(null);
+  const showBeta = SHOW_BETA_PAGE && !isNative;
 
   useEffect(() => {
     setIsNative(Capacitor.isNativePlatform());
@@ -108,8 +111,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!mounted) return;
-    // Only the app jumps straight to Discover for signed-in users; the website always shows the beta page
-    const token = isNative ? localStorage.getItem('token') : null;
+    // Signed-in users jump straight to Discover, except on the website's beta page
+    const token = showBeta ? null : localStorage.getItem('token');
 
     // Show the maroon splash once per app launch; skip it when returning to this screen
     let seen = false;
@@ -141,7 +144,7 @@ export default function Home() {
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);
     };
-  }, [mounted, isNative, router]);
+  }, [mounted, showBeta, router]);
 
   if (!mounted) {
     return <SplashScreen visible animateIn={false} />;
@@ -240,13 +243,13 @@ export default function Home() {
       </div>
 
       {/* Right Side - Welcome Options */}
-      <div className={`w-full max-w-md wide:max-w-lg relative z-20 ${isNative ? "" : "-top-8 wide:top-0"}`}>
-        <div className={`px-4 sm:p-8 wide:p-12 mx-auto ${isNative ? 'py-6' : 'py-3'}`}>
+      <div className={`w-full max-w-md wide:max-w-lg relative z-20 ${showBeta ? "-top-8 wide:top-0" : ""}`}>
+        <div className={`px-4 sm:p-8 wide:p-12 mx-auto ${showBeta ? 'py-3' : 'py-6'}`}>
           <div className="relative -top-1 wide:top-0 z-10 flex justify-center -mb-14 wide:mb-6">
             <Wordmark className="h-14 sm:h-16 wide:h-20" />
           </div>
-          <MobileHero compact={!isNative} />
-          {!isNative ? (
+          <MobileHero compact={showBeta} />
+          {showBeta ? (
           <>
           <div className="flex flex-col items-center mt-2 wide:mt-0 wide:mb-10">
             <h1 className="w-full text-gray-900 text-center text-base wide:text-xl font-semibold leading-snug text-balance">
@@ -273,7 +276,7 @@ export default function Home() {
           </>
           ) : (
           <>
-          <div className="flex flex-col items-center mt-4 mb-6 wide:mt-0 wide:mb-10">
+          <div className="flex flex-col items-center mt-3 mb-4 wide:mt-0 wide:mb-10">
             <p className="w-full text-gray-600 text-center text-sm leading-relaxed text-balance">
               Follow mo naman ako sa Letterboxd.
               <br />
@@ -281,11 +284,11 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="space-y-3 mt-8 wide:mt-16">
+          <div className="space-y-2.5 mt-5 wide:mt-16 wide:space-y-3">
             {/* Create Account Button */}
             <button 
               onClick={() => handleNavigation('/register')}
-              className="group w-full h-14 px-6 inline-flex items-center justify-center gap-2 bg-[#1f2937] hover:bg-[#111827] text-white text-base font-semibold rounded-full transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300"
+              className="group w-full h-12 wide:h-14 px-6 inline-flex items-center justify-center gap-2 bg-[#1f2937] hover:bg-[#111827] text-white text-[15px] wide:text-base font-semibold rounded-full transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300"
             >
               Create an Account
             </button>
@@ -293,14 +296,14 @@ export default function Home() {
             {/* Sign In Button */}
             <button 
               onClick={() => handleNavigation('/login')}
-              className="w-full h-14 px-6 inline-flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-[#1f2937] text-base font-semibold rounded-full transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300"
+              className="w-full h-12 wide:h-14 px-6 inline-flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-[#1f2937] text-[15px] wide:text-base font-semibold rounded-full transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300"
             >
               I Have an Account
             </button>
           </div>
 
-          <div className="mt-8 wide:mt-12 text-center">
-            <p className="text-sm text-gray-500">
+          <div className="mt-5 wide:mt-12 text-center">
+            <p className="text-xs wide:text-sm text-gray-500">
               By continuing, you agree to our{' '}
               <Link href="/terms" className="text-[#1f2937] hover:text-[#111827] underline">
                 Terms of Service

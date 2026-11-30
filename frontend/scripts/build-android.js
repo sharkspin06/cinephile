@@ -41,11 +41,18 @@ const env = {
   ...process.env,
   NEXT_PUBLIC_API_URL: apiUrl,
   NEXT_PUBLIC_SOCKET_URL: apiUrl,
+  // Read by layout.tsx: the app build renders a little smaller and edge-to-edge
+  NEXT_PUBLIC_NATIVE_APP: '1',
+  // Read by lib/push.ts: push only turns on with Firebase's config file (without it, registering crashes the app)
+  NEXT_PUBLIC_PUSH_ENABLED: fs.existsSync(path.join(androidDir, 'app', 'google-services.json')) ? '1' : '',
   // Read by capacitor.config.ts: HTTPS-only app origin for release
   CAPACITOR_RELEASE: isRelease ? '1' : '',
 };
 
 console.log(`Building for Android (${isRelease ? 'release' : 'development'}) with API_URL=${apiUrl}`);
+if (!env.NEXT_PUBLIC_PUSH_ENABLED) {
+  console.log('Push notifications off: add android/app/google-services.json from Firebase to turn them on.');
+}
 execSync('npx next build', { stdio: 'inherit', env });
 execSync('npx cap sync android', { stdio: 'inherit', env });
 

@@ -1,9 +1,11 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import PageTransitions from '@/components/PageTransitions';
 import MatchWatcher from '@/components/MatchWatcher';
+import SystemBars from '@/components/SystemBars';
+import LiveUpdates from '@/components/LiveUpdates';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -13,6 +15,19 @@ const inter = Inter({ subsets: ['latin'] });
 export const metadata: Metadata = {
   title: 'Cinephile',
   description: 'A dating app for film lovers. Not just for dating, but for finding people who share your taste in films.',
+};
+
+// The Android app (built by scripts/build-android.js) renders everything at 90%: at full size the
+// screens felt oversized on real phones. Lower APP_SCALE to shrink further, raise it to grow.
+const APP_SCALE = 0.9;
+const isNativeBuild = process.env.NEXT_PUBLIC_NATIVE_APP === '1';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: isNativeBuild ? APP_SCALE : 1,
+  ...(isNativeBuild ? { minimumScale: APP_SCALE, maximumScale: APP_SCALE, userScalable: false } : {}),
+  // Draw under the status bar and the phone's camera cutout; pages pad themselves with the safe-area insets
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({
@@ -46,6 +61,8 @@ export default function RootLayout({
           {children}
           <PageTransitions />
           <MatchWatcher />
+          <SystemBars />
+          <LiveUpdates />
         </ThemeProvider>
       </body>
     </html>

@@ -3,6 +3,7 @@ import { PrismaClient, Like, Match } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { publicUserSelect } from '../utils/location.util';
 import { blockedUserIds, isBlockedBetween } from './safety.controller';
+import { sendPush } from '../utils/push.util';
 
 const prisma = new PrismaClient();
 
@@ -59,6 +60,42 @@ const createMatch = async (userId1: string, userId2: string): Promise<Match | nu
   } catch (error) {
     console.error('[CreateMatch] Error:', error);
     throw new Error('Failed to create match');
+  }
+};
+
+/**
+ * Tells the other person straight away (over the socket) that they were liked, or that it's a match.
+ * The liker's own screen already knows from the response, so they only get a "matches changed" nudge
+ * for their other devices. Best effort: a failure here never fails the like itself.
+ */
+const announceLike = async (req: AuthRequest, fromUserId: string, toUserId: string, matchId: string | null) => {
+  try {
+    const io = req.app.get('io');
+    const liker = await prisma.user.findUnique({ where: { id: fromUserId }, select: publicUserSelect });
+    if (!liker) return;
+
+    const name = liker.profile?.name || 'Someone';
+    if (matchId) {
+      io?.to(`user:${toUserId}`).emit('new_match', { matchId, user: liker });
+      io?.to(`user:${fromUserId}`).emit('matches_changed', { matchId });
+      // Phones with the app closed
+      await sendPush(toUserId, {
+        title: '🎉 New Match!',
+        body: `You matched with ${name}! Start chatting now.`,
+        url: `/messages/chat?userId=${fromUserId}`,
+        tag: `match-${fromUserId}`,
+      });
+    } else {
+      io?.to(`user:${toUserId}`).emit('new_like', { user: liker });
+      await sendPush(toUserId, {
+        title: '❤️ Someone likes you!',
+        body: `${name} liked your profile. Check them out!`,
+        url: '/liked-you',
+        tag: 'likes',
+      });
+    }
+  } catch (error) {
+    console.error('[AnnounceLike] Error:', error);
   }
 };
 
@@ -119,6 +156,7 @@ export const likeUser = async (req: AuthRequest, res: Response) => {
       match: match ? true : false,
       matchData: match,
     });
+    await announceLike(req, currentUserId, targetUserId, match?.id ?? null);
   } catch (error) {
     console.error('Like user error:', error);
     res.status(500).json({ error: 'Failed to like user' });
@@ -288,6 +326,7 @@ export const sendLike = async (req: AuthRequest, res: Response) => {
       match: match,
       message: isMatch ? "It's a match!" : 'Like sent successfully',
     });
+    await announceLike(req, currentUserId, likedUserId, match?.id ?? null);
   } catch (error) {
     console.error('[SendLike] Error:', error);
     const errorMessage = error instanceof Error ? error.message : 'Failed to send like';
@@ -433,6 +472,10 @@ export const unmatchUser = async (req: AuthRequest, res: Response) => {
     });
 
     console.log(`[Unmatch] User ${currentUserId} unmatched with ${targetUserId}`);
+
+    // The other person's Matches and Messages lists drop the chat straight away
+    req.app.get('io')?.to(`user:${targetUserId}`).emit('match_removed', { matchId: match.id, userId: currentUserId });
+    req.app.get('io')?.to(`user:${currentUserId}`).emit('matches_changed', { matchId: match.id });
 
     res.status(200).json({
       success: true,

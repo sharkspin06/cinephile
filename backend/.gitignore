@@ -4,3 +4,6 @@ dist
 uploads/*
 !uploads/.gitkeep
 *.log
+
+# Firebase service account key (private: sends push notifications as your project)
+firebase-service-account*.json

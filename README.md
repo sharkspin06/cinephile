@@ -136,6 +136,15 @@ ANDROID_API_URL=http://192.168.1.10:5001 npm run build:android
 
 Debug builds may use plain `http://` for local testing. Release builds are HTTPS-only.
 
+### Push notifications (Firebase)
+
+Likes, matches and messages reach the phone even when the app is closed. Push stays off until both files below are in place, and the app works normally without them.
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project and add an **Android app** with the package name `com.cinephile.app`.
+2. Download **google-services.json** and put it in `frontend/android/app/`. Rebuild with `npm run build:android`.
+3. In **Project settings → Service accounts**, click **Generate new private key**. Save the file as `backend/firebase-service-account.json` (it is git-ignored). Then set `FIREBASE_SERVICE_ACCOUNT_PATH=./firebase-service-account.json` in `backend/.env`. On a host, you can put the whole JSON in `FIREBASE_SERVICE_ACCOUNT` instead.
+4. Apply the database migration: `cd backend && npx prisma migrate deploy`.
+
 ### Releasing to Google Play
 
 **1. Host the backend on HTTPS.** The release app only talks to an `https://` server (for example Render, Railway or Fly.io). Set the same environment variables there as in `backend/.env`.

@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { publicUserSelect } from '../utils/location.util';
 import { savePhoto, isRealImage } from '../utils/photo-storage.util';
+import { sendMessagePush } from '../utils/push.util';
 
 const prisma = new PrismaClient();
 
@@ -356,13 +357,14 @@ export const sendPhotoMessage = async (req: AuthRequest, res: Response) => {
 
     // Deliver live, exactly like a text message sent over the socket
     const io = req.app.get('io');
+    const otherUserId = match.user1Id === req.userId ? match.user2Id : match.user1Id;
     if (io) {
       io.to(`match:${matchId}`).emit('new_message', payload);
-      const otherUserId = match.user1Id === req.userId ? match.user2Id : match.user1Id;
       io.to(`user:${otherUserId}`).emit('notification', { type: 'new_message', matchId, message: payload });
     }
 
     res.status(201).json(payload);
+    await sendMessagePush(otherUserId, payload);
   } catch (error) {
     console.error('Send photo message error:', error);
     res.status(500).json({ error: 'Failed to send photo' });

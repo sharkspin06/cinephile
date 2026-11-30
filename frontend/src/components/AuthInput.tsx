@@ -22,11 +22,11 @@ interface AuthInputProps {
   trailing?: React.ReactNode;
 }
 
-// Light-gray pill in light mode, #2a2e35 in dark mode (login / sign-up are always dark)
+// Light-gray pill in light mode, #2a2e35 in dark mode (login / sign-up are always light)
 const BOX: Record<InputStatus, string> = {
   default: FIELD_BOX,
-  error: 'border bg-[#f1f2f4] dark:bg-[#2a2e35] border-red-400 focus-within:ring-4 focus-within:ring-red-500/20',
-  success: 'border bg-[#f1f2f4] dark:bg-[#2a2e35] border-emerald-400 focus-within:ring-4 focus-within:ring-emerald-500/20',
+  error: 'border bg-[#f1f2f4] dark:bg-[#2a2e35] border-red-400',
+  success: 'border bg-[#f1f2f4] dark:bg-[#2a2e35] border-emerald-400',
 };
 
 const HELPER: Record<InputStatus, string> = {
@@ -53,7 +53,7 @@ export default function AuthInput({
   return (
     <div>
       <div
-        className={`group flex items-center h-14 rounded-full pl-5 pr-2 transition-all duration-200 ${BOX[status]}`}
+        className={`group flex items-center h-14 rounded-full pl-5 pr-2 transition-colors duration-200 ease-out ${BOX[status]}`}
       >
         <span className={`flex-shrink-0 transition-colors [&>svg]:w-5 [&>svg]:h-5 ${FIELD_ICON}`}>
           {icon}

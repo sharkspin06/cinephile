@@ -2,6 +2,7 @@ import { io, Socket } from 'socket.io-client';
 import { notificationService } from './notifications';
 import { API_URL, SOCKET_URL } from './config';
 import { playReceiveSound } from './sounds';
+import { emitLive } from './liveEvents';
 
 // How long to wait for the server to confirm a sent message before showing it as failed
 const SEND_TIMEOUT_MS = 10000;
@@ -59,8 +60,10 @@ class SocketClient {
       console.error('Socket error:', error);
     });
 
-    // Listen for match notifications
+    // Someone liked you back: it's a match. Open screens refresh, and "It's a match!" shows (MatchWatcher)
     this.socket.on('new_match', (data: any) => {
+      emitLive('likes');
+      emitLive('matches');
       notificationService.showMatchNotification(
         data.user?.profile?.name || 'Someone',
         photoUrl(data.user?.profile?.photos?.[0]) || '/images/logo2-black.png',
@@ -71,6 +74,7 @@ class SocketClient {
     // New message notification, unless it's your own message or you're already in that chat
     this.socket.on('new_message', (data: any) => {
       if (!data?.senderId || data.senderId === this.myUserId) return;
+      emitLive('messages');
       if (window.location.search.includes(`userId=${data.senderId}`)) return;
       playReceiveSound();
       notificationService.showMessageNotification(
@@ -81,13 +85,25 @@ class SocketClient {
       );
     });
 
-    // Listen for like notifications
+    // Someone liked you: "Liked you" lists and badges refresh straight away
     this.socket.on('new_like', (data: any) => {
+      emitLive('likes');
       notificationService.showLikeNotification(
         data.user?.profile?.name || 'Someone',
         photoUrl(data.user?.profile?.photos?.[0]) || '/images/logo2-black.png',
         data.user?.id || ''
       );
+    });
+
+    // A match was made on another of your devices, or removed by either person
+    this.socket.on('matches_changed', () => emitLive('matches'));
+    this.socket.on('match_removed', () => emitLive('matches'));
+
+    // Missed events while offline: refresh everything once the connection is back
+    this.socket.io.on('reconnect', () => {
+      emitLive('likes');
+      emitLive('matches');
+      emitLive('messages');
     });
 
     return this.socket;

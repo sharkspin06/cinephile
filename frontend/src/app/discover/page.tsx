@@ -1,7 +1,7 @@
 'use client';
 
 import { API_URL } from '@/lib/config';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sparkles, X, Heart, Star, MessageCircle, User, Zap, Home, Users, LogOut, MapPin, Film, ChevronUp, ChevronDown, Moon, GraduationCap, PawPrint, Wine, Cigarette, Navigation, Target, UserRound } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -13,6 +13,12 @@ import ProfileSheet from '@/components/ProfileSheet';
 import { getMyUserId, markMatchesSeen } from '@/lib/seenMatches';
 import { notificationService } from '@/lib/notifications';
 import { refreshLocationIfPermitted } from '@/lib/permissions';
+import { useLiveUpdates } from '@/lib/liveEvents';
+import { clearLocalSession } from '@/lib/safety';
+import BottomNav from '@/components/BottomNav';
+
+// While "No more profiles" is showing, look for people who joined this often
+const EMPTY_STACK_REFRESH_MS = 60 * 1000;
 
 // How long a swiped card takes to fly off screen
 const EXIT_MS = 320;
@@ -50,6 +56,9 @@ export default function DiscoverPage() {
       .catch(() => {});
   }, []);
   const [likedYouCount, setLikedYouCount] = useState(0);
+  // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
+  useLiveUpdates(['likes'], () => fetchLikedYouCount());
+  useLiveUpdates(['messages'], () => fetchUnreadCount());
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -66,7 +75,32 @@ export default function DiscoverPage() {
     refreshLocationIfPermitted();
   }, []);
 
-  const fetchProfiles = async () => {
+  // New people who joined since the stack loaded. Never on a timer while you're swiping (cards would shift
+  // under your finger), only:
+  //  - when you come back to the app: new people join the end of the stack, the current card stays put
+  //  - while "No more profiles" is showing: check every minute
+  const loadProfilesRef = useRef<(mode: 'replace' | 'append') => void>(() => {});
+  const hasProfilesRef = useRef(false);
+  hasProfilesRef.current = profiles.length > 0;
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadProfilesRef.current(hasProfilesRef.current ? 'append' : 'replace');
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
+  useEffect(() => {
+    if (profiles.length > 0) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadProfilesRef.current('replace');
+    }, EMPTY_STACK_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [profiles.length]);
+
+  /** 'replace' starts a fresh stack; 'append' adds only people not already in it, at the end */
+  const fetchProfiles = async (mode: 'replace' | 'append' = 'replace') => {
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -134,7 +168,15 @@ export default function DiscoverPage() {
             distance: profile.distance !== undefined ? `${profile.distance} km away` : undefined,
           };
         });
-        setProfiles(transformedProfiles);
+        if (mode === 'append') {
+          setProfiles((prev) => {
+            const have = new Set(prev.map((p) => p.userId));
+            const added = transformedProfiles.filter((p: any) => !have.has(p.userId));
+            return added.length ? [...prev, ...added] : prev;
+          });
+        } else {
+          setProfiles(transformedProfiles);
+        }
         console.log('Set profiles state with:', transformedProfiles.length, 'profiles');
       } else {
         console.error('Failed to fetch profiles. Status:', response.status);
@@ -147,6 +189,8 @@ export default function DiscoverPage() {
       setLoading(false);
     }
   };
+
+  loadProfilesRef.current = fetchProfiles;
 
   const fetchLikedYouCount = async () => {
     try {
@@ -194,7 +238,7 @@ export default function DiscoverPage() {
 
   const confirmLogout = () => {
     setShowLogoutModal(false);
-    localStorage.removeItem('token');
+    clearLocalSession();
     router.replace('/');
   };
 
@@ -447,64 +491,7 @@ export default function DiscoverPage() {
         </main>
 
         {/* Bottom Navigation */}
-        <nav className={`fixed bottom-0 left-0 right-0 ${isDarkMode ? 'bg-gray-900/95' : 'bg-white/95'} backdrop-blur-lg border-t ${isDarkMode ? 'border-gray-800' : 'border-gray-200'} px-4 sm:px-6 py-2 shadow-lg`}>
-          <div className="max-w-md mx-auto flex items-center justify-around">
-            <button 
-              onClick={() => router.push('/home')}
-              className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-            >
-              <Home className="w-6 h-6 transition-transform duration-300" />
-              <span className="text-[10px] font-semibold mt-0.5">Home</span>
-            </button>
-            
-            <button 
-              onClick={() => router.push('/liked-you')}
-              className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-            >
-              <div className="relative">
-                <Heart className="w-6 h-6 transition-transform duration-300" />
-                {likedYouCount > 0 && (
-                  <div className="absolute -top-2 -right-2 bg-[#1f2937] text-white text-[9px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
-                    {likedYouCount > 9 ? '9+' : likedYouCount}
-                  </div>
-                )}
-              </div>
-              <span className="text-[10px] font-semibold mt-0.5">Liked</span>
-            </button>
-            
-            <button className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'bg-gray-300/10 text-gray-300' : 'bg-[#1f2937]/10 text-[#1f2937]'}`}>
-              <svg className="w-6 h-6 transition-transform duration-300" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="2" y="6" width="20" height="3" rx="1.5"/>
-                <rect x="2" y="11" width="20" height="3" rx="1.5"/>
-                <rect x="2" y="16" width="20" height="3" rx="1.5"/>
-              </svg>
-              <span className="text-[10px] font-semibold mt-0.5">Discover</span>
-            </button>
-            
-            <button 
-              onClick={() => router.push('/messages')}
-              className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-            >
-              <div className="relative">
-                <MessageCircle className="w-6 h-6 transition-transform duration-300" />
-                {unreadCount > 0 && (
-                  <div className="absolute -top-2 -right-2 bg-blue-600 text-white text-[9px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </div>
-                )}
-              </div>
-              <span className="text-[10px] font-semibold mt-0.5">Messages</span>
-            </button>
-            
-            <button 
-              onClick={() => router.push('/matches')}
-              className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-            >
-              <Users className="w-6 h-6 transition-transform duration-300" />
-              <span className="text-[10px] font-semibold mt-0.5">Matches</span>
-            </button>
-          </div>
-        </nav>
+        <BottomNav active="discover" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
         <LogoutDialog
           open={showLogoutModal}
           onCancel={() => setShowLogoutModal(false)}
@@ -711,64 +698,7 @@ export default function DiscoverPage() {
       </main>
 
       {/* Bottom Navigation */}
-      <nav className={`fixed bottom-0 left-0 right-0 ${isDarkMode ? 'bg-gray-900/95' : 'bg-white/95'} backdrop-blur-lg border-t ${isDarkMode ? 'border-gray-800' : 'border-gray-200'} px-4 sm:px-6 py-2 shadow-lg`}>
-        <div className="max-w-md mx-auto flex items-center justify-around">
-          <button 
-            onClick={() => router.push('/home')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <Home className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Home</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/liked-you')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <div className="relative">
-              <Heart className="w-6 h-6 transition-transform duration-300" />
-              {likedYouCount > 0 && (
-                <div className="absolute -top-2 -right-2 bg-[#1f2937] text-white text-[9px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
-                  {likedYouCount > 9 ? '9+' : likedYouCount}
-                </div>
-              )}
-            </div>
-            <span className="text-[10px] font-semibold mt-0.5">Liked</span>
-          </button>
-          
-          <button className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'bg-gray-300/10 text-gray-300' : 'bg-[#1f2937]/10 text-[#1f2937]'}`}>
-            <svg className="w-6 h-6 transition-transform duration-300" viewBox="0 0 24 24" fill="currentColor">
-              <rect x="2" y="6" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="11" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="16" width="20" height="3" rx="1.5"/>
-            </svg>
-            <span className="text-[10px] font-semibold mt-0.5">Discover</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/messages')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <div className="relative">
-              <MessageCircle className="w-6 h-6 transition-transform duration-300" />
-              {unreadCount > 0 && (
-                <div className="absolute -top-2 -right-2 bg-blue-600 text-white text-[9px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </div>
-              )}
-            </div>
-            <span className="text-[10px] font-semibold mt-0.5">Messages</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/matches')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <Users className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Matches</span>
-          </button>
-        </div>
-      </nav>
+      <BottomNav active="discover" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
 
       {/* Full profile */}
       <ProfileSheet

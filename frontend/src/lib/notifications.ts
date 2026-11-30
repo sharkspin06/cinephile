@@ -1,4 +1,9 @@
-// Browser notification utility for push notifications
+// Notifications for likes, matches and messages: the phone's notification shade in the Android app,
+// browser notifications on the website.
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+
+let nextNativeId = Math.floor(Date.now() / 1000) % 1_000_000;
 
 export class NotificationService {
   private static instance: NotificationService;
@@ -47,6 +52,22 @@ export class NotificationService {
 
   showNotification(title: string, options?: NotificationOptions) {
     if (typeof window === 'undefined') {
+      return;
+    }
+
+    // The Android app has no browser notifications: post to the phone's notification shade instead.
+    // Tapping it opens options.data.url (see LiveUpdates).
+    if (Capacitor.isNativePlatform()) {
+      // In the background, Firebase push already shows it (lib/push.ts); posting here too would double it
+      if (document.visibilityState !== 'visible') return;
+      LocalNotifications.checkPermissions()
+        .then(({ display }) => {
+          if (display !== 'granted') return;
+          return LocalNotifications.schedule({
+            notifications: [{ id: nextNativeId++, title, body: options?.body || '', extra: { url: options?.data?.url || '/' } }],
+          });
+        })
+        .catch((error) => console.error('Error showing notification:', error));
       return;
     }
 

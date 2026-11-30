@@ -89,7 +89,7 @@ export default function SelectMenu({ value, onChange, options, placeholder = 'Se
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleKeyDown}
         className={`group w-full h-14 pl-3 pr-4 flex items-center gap-3 rounded-full text-left transition-all duration-200 ${FIELD_BOX} ${
-          open ? '!border-[#1f2937] ring-4 ring-[#1f2937]/10 dark:!border-[#d1d5db] dark:ring-[#ffffff]/10' : ''
+          open ? '!bg-[#e5e7eb] dark:!bg-[#353b44]' : ''
         }`}
       >
         {Icon && (

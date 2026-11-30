@@ -7,6 +7,9 @@ import { Home, Heart, MessageCircle, Users, LogOut, Sparkles, Lock } from 'lucid
 import { useTheme } from '@/contexts/ThemeContext';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutDialog from '@/components/LogoutDialog';
+import { useLiveUpdates } from '@/lib/liveEvents';
+import { clearLocalSession } from '@/lib/safety';
+import BottomNav from '@/components/BottomNav';
 
 interface Profile {
   userId: string;
@@ -25,6 +28,12 @@ export default function LikedYouPage() {
   const [mounted, setMounted] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [likedYouCount, setLikedYouCount] = useState(0);
+  // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
+  useLiveUpdates(['likes'], () => {
+    fetchLikedYouProfiles();
+    fetchLikedYouCount();
+  });
+  useLiveUpdates(['messages'], () => fetchUnreadCount());
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -40,7 +49,7 @@ export default function LikedYouPage() {
 
   const confirmLogout = () => {
     setShowLogoutModal(false);
-    localStorage.removeItem('token');
+    clearLocalSession();
     router.replace('/');
   };
 
@@ -283,50 +292,7 @@ export default function LikedYouPage() {
       </main>
 
       {/* Bottom Navigation */}
-      <nav className={`fixed bottom-0 left-0 right-0 ${isDarkMode ? 'bg-gray-900/95' : 'bg-white/95'} backdrop-blur-lg border-t ${isDarkMode ? 'border-gray-800' : 'border-gray-200'} px-4 sm:px-6 py-2 shadow-lg`}>
-        <div className="max-w-md mx-auto flex items-center justify-around">
-          <button 
-            onClick={() => router.push('/home')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <Home className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Home</span>
-          </button>
-          
-          <button className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'bg-gray-300/10 text-gray-300' : 'bg-[#1f2937]/10 text-[#1f2937]'}`}>
-            <Heart className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Liked</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/discover')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <svg className="w-6 h-6 transition-transform duration-300" viewBox="0 0 24 24" fill="currentColor">
-              <rect x="2" y="6" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="11" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="16" width="20" height="3" rx="1.5"/>
-            </svg>
-            <span className="text-[10px] font-semibold mt-0.5">Discover</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/messages')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <MessageCircle className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Messages</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/matches')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <Users className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Matches</span>
-          </button>
-        </div>
-      </nav>
+      <BottomNav active="liked" isDarkMode={isDarkMode} />
 
       {/* Logout confirmation */}
       <LogoutDialog

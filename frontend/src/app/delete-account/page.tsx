@@ -69,7 +69,7 @@ export default function DeleteAccountPage() {
 
   return (
     <div className="theme-surface min-h-screen bg-white">
-      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-lg border-b border-gray-100">
+      <header className="sticky top-[var(--safe-top)] z-20 bg-white/90 backdrop-blur-lg border-b border-gray-100">
         <div className="relative max-w-3xl mx-auto h-16 px-4 flex items-center">
           <BackButton href="/" label="Home" />
           <Link href="/" aria-label={`${LEGAL.appName} home`} className="absolute left-1/2 -translate-x-1/2">

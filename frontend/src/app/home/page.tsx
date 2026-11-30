@@ -58,6 +58,8 @@ import PermissionSettingsDialog from '@/components/PermissionSettingsDialog';
 import PhotoViewer from '@/components/PhotoViewer';
 import DeleteAccountDialog from '@/components/DeleteAccountDialog';
 import { clearLocalSession } from '@/lib/safety';
+import { useLiveUpdates } from '@/lib/liveEvents';
+import BottomNav from '@/components/BottomNav';
 
 export default function HomePage() {
   const router = useRouter();
@@ -69,6 +71,9 @@ export default function HomePage() {
   const [saving, setSaving] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [likedYouCount, setLikedYouCount] = useState(0);
+  // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
+  useLiveUpdates(['likes'], () => fetchLikedYouCount());
+  useLiveUpdates(['messages'], () => fetchUnreadCount());
   const [unreadCount, setUnreadCount] = useState(0);
   const [editForm, setEditForm] = useState({
     name: '',
@@ -229,7 +234,7 @@ export default function HomePage() {
 
   const confirmLogout = () => {
     setShowLogoutModal(false);
-    localStorage.removeItem('token');
+    clearLocalSession();
     router.replace('/');
   };
 
@@ -704,7 +709,7 @@ export default function HomePage() {
           </div>
 
           <div className="min-h-full flex flex-col">
-            <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-lg border-b border-gray-100">
+            <header className="sticky top-[var(--safe-top)] z-20 bg-white/90 backdrop-blur-lg border-b border-gray-100">
               <div className="max-w-2xl mx-auto h-16 px-4 grid grid-cols-[1fr_auto_1fr] items-center">
                 <div>
                   <BackButton onClick={() => setIsEditing(false)} disabled={saving} label="Back" isDarkMode={isDarkMode} />
@@ -1351,67 +1356,7 @@ export default function HomePage() {
       )}
 
       {/* Bottom Navigation */}
-      <nav className={`fixed bottom-0 left-0 right-0 ${isDarkMode ? 'bg-gray-900/95' : 'bg-white/95'} backdrop-blur-lg border-t ${isDarkMode ? 'border-gray-800' : 'border-gray-200'} px-4 sm:px-6 py-2 shadow-lg`}>
-        <div className="max-w-md mx-auto flex items-center justify-around">
-          <button 
-            onClick={() => router.push('/home')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'bg-gray-300/10 text-gray-300' : 'bg-[#1f2937]/10 text-[#1f2937]'}`}
-          >
-            <HomeIcon className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Home</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/liked-you')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <div className="relative">
-              <Heart className="w-6 h-6 transition-transform duration-300" />
-              {likedYouCount > 0 && (
-                <div className="absolute -top-2 -right-2 bg-[#1f2937] text-white text-[9px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
-                  {likedYouCount > 9 ? '9+' : likedYouCount}
-                </div>
-              )}
-            </div>
-            <span className="text-[10px] font-semibold mt-0.5">Liked</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/discover')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <svg className="w-6 h-6 transition-transform duration-300" viewBox="0 0 24 24" fill="currentColor">
-              <rect x="2" y="6" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="11" width="20" height="3" rx="1.5"/>
-              <rect x="2" y="16" width="20" height="3" rx="1.5"/>
-            </svg>
-            <span className="text-[10px] font-semibold mt-0.5">Discover</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/messages')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <div className="relative">
-              <MessageCircle className="w-6 h-6 transition-transform duration-300" />
-              {unreadCount > 0 && (
-                <div className="absolute -top-2 -right-2 bg-blue-600 text-white text-[9px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </div>
-              )}
-            </div>
-            <span className="text-[10px] font-semibold mt-0.5">Messages</span>
-          </button>
-          
-          <button 
-            onClick={() => router.push('/matches')}
-            className={`flex flex-col items-center gap-0.5 min-w-[60px] py-2 px-3 rounded-2xl transition-all duration-300 ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-gray-300' : 'hover:bg-gray-100 text-gray-500 hover:text-[#1f2937]'}`}
-          >
-            <Users className="w-6 h-6 transition-transform duration-300" />
-            <span className="text-[10px] font-semibold mt-0.5">Matches</span>
-          </button>
-        </div>
-      </nav>
+      <BottomNav active="home" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
     </div>
   );
 }

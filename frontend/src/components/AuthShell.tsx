@@ -1,11 +1,10 @@
 import BackButton from '@/components/BackButton';
 
-/** Shared white main button for the login / sign-up screens */
+/** Shared dark main button for the login / sign-up screens */
 export const AUTH_BUTTON =
-  // Arbitrary colors so the dark-mode overrides for bg-white / text-gray-900 don't repaint it
-  'w-full h-12 px-5 rounded-full bg-[#f5f5f5] text-[#0b0d10] font-semibold shadow-lg shadow-black/40 transition-all duration-200 ease-out hover:bg-[#ffffff] active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-white/30 disabled:opacity-50 disabled:cursor-not-allowed';
+  'w-full h-12 px-5 rounded-full bg-[#1f2937] text-white font-semibold transition-all duration-200 ease-out hover:bg-[#111827] active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300 disabled:opacity-50 disabled:cursor-not-allowed';
 
-export const AUTH_LINK = 'font-semibold text-[#ffffff] hover:underline';
+export const AUTH_LINK = 'font-semibold text-[#1f2937] hover:underline';
 
 interface AuthShellProps {
   children: React.ReactNode;
@@ -21,8 +20,8 @@ interface AuthShellProps {
 }
 
 /**
- * Login / sign-up screen: plain dark background with the form on top.
- * Always dark, whatever the app theme, because the fields and buttons are styled for it.
+ * Login / sign-up screen: plain white background with the form on top.
+ * Always light, whatever the app theme (the `light` wrapper turns off `dark:` styles inside it).
  */
 export default function AuthShell({
   children,
@@ -33,10 +32,9 @@ export default function AuthShell({
   backLabel,
 }: AuthShellProps) {
   return (
-    // `dark` here makes the shared dark-mode overrides apply even when the app is in light mode
-    <div className="dark">
+    <div className="light">
       <div
-        className={`theme-surface auth-shell relative min-h-[100dvh] overflow-hidden bg-[#111827] text-gray-100 flex items-start sm:items-center justify-center px-4 pt-10 pb-8 sm:py-10 transition-opacity duration-300 ${
+        className={`auth-shell relative min-h-[100dvh] overflow-hidden bg-white text-gray-900 flex items-start sm:items-center justify-center px-4 pt-10 pb-8 sm:py-10 transition-opacity duration-300 ${
           fading ? 'opacity-0' : 'opacity-100'
         }`}
       >

@@ -1,6 +1,7 @@
 import { API_URL } from './config';
 import { getMyUserId } from './seenMatches';
 import { socketClient } from './socket';
+import { unregisterPush } from './push';
 
 export const REPORT_REASONS = [
   { value: 'child_safety', label: 'Child safety concern (sexual content or contact involving a minor)' },
@@ -42,6 +43,8 @@ export const deleteAccount = (password: string, token?: string) =>
 
 /** Clears everything this device stored for the signed-in person (the theme choice stays) */
 export function clearLocalSession() {
+  // Before the sign-in token goes: the server needs it to forget this phone's push address
+  unregisterPush();
   const myUserId = getMyUserId();
   if (myUserId) localStorage.removeItem(`seenMatches:${myUserId}`);
   ['token', 'seenProfileIds', 'locationRefreshedAt'].forEach((key) => localStorage.removeItem(key));

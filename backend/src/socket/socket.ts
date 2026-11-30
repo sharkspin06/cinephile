@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
+import { sendMessagePush } from '../utils/push.util';
 
 const prisma = new PrismaClient();
 
@@ -130,6 +131,8 @@ export const initializeSocket = (io: Server) => {
           matchId,
           message: payload,
         });
+        // Their phone, if the app is closed
+        await sendMessagePush(otherUserId, payload);
       } catch (error) {
         console.error('Send message error:', error);
         socket.emit('error', { message: 'Failed to send message' });
