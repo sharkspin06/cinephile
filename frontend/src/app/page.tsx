@@ -11,8 +11,9 @@ import { Capacitor } from '@capacitor/core';
 
 const SPLASH_DURATION_MS = 1800;
 const SPLASH_FADE_MS = 500;
-// Set to true to show the beta sign-up on the website again instead of the account buttons
-const SHOW_BETA_PAGE = true;
+// The website shows the beta sign-up instead of the account buttons. The Android app build
+// (scripts/build-android.js) never includes it: this is false there, so the beta page is left out of the app.
+const SHOW_BETA_PAGE = process.env.NEXT_PUBLIC_NATIVE_APP !== '1';
 
 function SplashScreen({ visible, animateIn }: { visible: boolean; animateIn: boolean }) {
   const [entered, setEntered] = useState(false);
