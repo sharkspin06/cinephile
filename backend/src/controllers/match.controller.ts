@@ -44,6 +44,9 @@ const createMatch = async (userId1: string, userId2: string): Promise<Match | nu
       data: {
         user1Id,
         user2Id,
+        // userId1 is the person liking back: their screen shows "It's a match!" from the like response
+        user1Celebrated: user1Id === userId1,
+        user2Celebrated: user2Id === userId1,
       },
       include: {
         user1: {
@@ -136,6 +139,8 @@ export const getMatches = async (req: AuthRequest, res: Response) => {
         user: otherUser,
         lastMessage,
         createdAt: match.createdAt,
+        // Whether you've already seen "It's a match!" for this one
+        celebrated: match.user1Id === currentUserId ? match.user1Celebrated : match.user2Celebrated,
       };
     });
 
@@ -143,6 +148,27 @@ export const getMatches = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error('Get matches error:', error);
     res.status(500).json({ error: 'Failed to get matches' });
+  }
+};
+
+/**
+ * Remember that you've seen "It's a match!" for this match, so it never shows again on any device
+ * @route POST /api/matches/:userId/celebrated
+ */
+export const markMatchCelebrated = async (req: AuthRequest, res: Response) => {
+  try {
+    const currentUserId = req.userId!;
+    const { userId: otherUserId } = req.params;
+    const [user1Id, user2Id] = [currentUserId, otherUserId].sort();
+
+    await prisma.match.updateMany({
+      where: { user1Id, user2Id },
+      data: user1Id === currentUserId ? { user1Celebrated: true } : { user2Celebrated: true },
+    });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Mark match celebrated error:', error);
+    res.status(500).json({ error: 'Something went wrong' });
   }
 };
 

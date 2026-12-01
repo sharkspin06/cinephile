@@ -1,5 +1,6 @@
-// Remembers which matches this browser has already celebrated, per account,
-// so the "It's a match!" popup shows once for each match.
+// The "It's a match!" popup shows once for each match. The server remembers it per account
+// (markMatchCelebrated); this browser also keeps a short local list for the moment in between.
+import { API_URL } from './config';
 
 export function getMyUserId(): string | null {
   try {
@@ -30,4 +31,14 @@ export function markMatchesSeen(myUserId: string, otherUserIds: string[]) {
     otherUserIds.forEach((id) => seen.add(id));
     localStorage.setItem(keyFor(myUserId), JSON.stringify([...seen]));
   } catch {}
+}
+
+/** Tells the server this account has seen "It's a match!" with this person, so no device shows it again */
+export function markMatchCelebrated(otherUserId: string) {
+  const token = localStorage.getItem('token');
+  if (!token) return;
+  fetch(`${API_URL}/api/matches/${encodeURIComponent(otherUserId)}/celebrated`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  }).catch(() => {});
 }

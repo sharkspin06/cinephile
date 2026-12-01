@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { API_URL } from '@/lib/config';
 import MatchModal from '@/components/MatchModal';
-import { getMyUserId, getSeenMatches, markMatchesSeen } from '@/lib/seenMatches';
+import { getMyUserId, getSeenMatches, markMatchCelebrated, markMatchesSeen } from '@/lib/seenMatches';
 import { useLiveUpdates } from '@/lib/liveEvents';
 
 interface PendingMatch {
@@ -15,8 +15,6 @@ interface PendingMatch {
 
 // Pages where nobody is signed in yet
 const SIGNED_OUT_PAGES = ['/', '/login', '/register', '/terms', '/privacy'];
-// On the first check in a browser, only celebrate matches this recent
-const FIRST_RUN_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 const photoUrl = (path?: string) =>
   !path
@@ -49,16 +47,11 @@ export default function MatchWatcher() {
       const res = await fetch(`${API_URL}/api/matches`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) return;
       const matches: any[] = await res.json();
-      const seen = getSeenMatches(myUserId);
+      const seen = getSeenMatches(myUserId) || [];
 
-      let fresh = matches.filter((m) => m?.user?.id && !(seen || []).includes(m.user.id));
-      if (seen === null) {
-        // First time in this browser: don't replay old matches, only the last few days
-        const old = fresh.filter((m) => Date.now() - new Date(m.createdAt).getTime() > FIRST_RUN_WINDOW_MS);
-        markMatchesSeen(myUserId, old.map((m) => m.user.id));
-        fresh = fresh.filter((m) => !old.includes(m));
-        if (fresh.length === 0) markMatchesSeen(myUserId, []);
-      }
+      // The server remembers which matches this account has celebrated (on any device, across logouts);
+      // the local list only covers the moment between showing one and the server hearing about it
+      const fresh = matches.filter((m) => m?.user?.id && m.celebrated === false && !seen.includes(m.user.id));
       if (fresh.length === 0) return;
 
       // Oldest first
@@ -102,7 +95,9 @@ export default function MatchWatcher() {
   // Mark it seen as soon as it's on screen, so it never shows twice
   useEffect(() => {
     const myUserId = getMyUserId();
-    if (current && myUserId) markMatchesSeen(myUserId, [current.userId]);
+    if (!current || !myUserId) return;
+    markMatchesSeen(myUserId, [current.userId]);
+    markMatchCelebrated(current.userId);
   }, [current]);
 
   const next = () => setQueue((q) => q.slice(1));

@@ -138,7 +138,11 @@ model Match {
   user2     User     @relation("MatchUser2", fields: [user2Id], references: [id], onDelete: Cascade)
   
   messages  Message[]
-  
+
+  // Whether each person has seen the "It's a match!" popup, so it shows once per account
+  user1Celebrated Boolean @default(false)
+  user2Celebrated Boolean @default(false)
+
   createdAt DateTime @default(now())
 
   @@unique([user1Id, user2Id])
