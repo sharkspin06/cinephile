@@ -824,7 +824,8 @@ export default function HomePage() {
 
       {/* Edit Profile Page */}
       {isEditing && (
-        <div className="theme-surface fixed inset-0 z-50 bg-white overflow-y-auto overscroll-contain animate-pageIn">
+        // Header pinned at the top, form scrolls in between, floating save bar pinned at the bottom
+        <div className="theme-surface fixed inset-0 z-50 bg-white flex flex-col animate-pageIn">
           {/* Saving indicator, centered over the page */}
           <div
             aria-live="polite"
@@ -840,8 +841,7 @@ export default function HomePage() {
             )}
           </div>
 
-          <div className="min-h-full flex flex-col">
-            <header className="sticky top-[var(--safe-top)] z-20 bg-white/90 backdrop-blur-lg border-b border-gray-100">
+            <header className="shrink-0 z-20 pt-[var(--safe-top)] bg-white border-b border-gray-100">
               <div className="max-w-2xl mx-auto h-16 px-4 grid grid-cols-[1fr_auto_1fr] items-center">
                 <div>
                   <BackButton onClick={() => setIsEditing(false)} disabled={saving} label="Back" isDarkMode={isDarkMode} />
@@ -860,7 +860,8 @@ export default function HomePage() {
               </div>
             </header>
 
-            <div className={`flex-1 w-full max-w-2xl mx-auto px-6 pt-6 pb-4 space-y-8 transition-opacity duration-200 ${saving ? 'opacity-60 pointer-events-none' : ''}`}>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+            <div className={`w-full max-w-2xl mx-auto px-6 pt-6 pb-6 space-y-8 transition-opacity duration-200 ${saving ? 'opacity-60 pointer-events-none' : ''}`}>
               {/* Profile Picture */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-3">Profile Picture</label>
@@ -1438,10 +1439,11 @@ export default function HomePage() {
               </div>
 
             </div>
+            </div>
 
-            {/* Save bar */}
-            <div className="sticky bottom-0 z-20 bg-white/90 backdrop-blur-lg border-t border-gray-100">
-              <div className="max-w-2xl mx-auto px-6 py-4 flex gap-3">
+            {/* Save bar, always at the bottom of the screen */}
+            <div className="shrink-0 z-20 bg-white border-t border-gray-100 pb-[var(--safe-bottom)]">
+              <div className="max-w-2xl mx-auto px-6 py-3 flex gap-3">
                 <button
                   onClick={() => setIsEditing(false)}
                   disabled={saving}
@@ -1459,7 +1461,6 @@ export default function HomePage() {
                 </button>
               </div>
             </div>
-          </div>
         </div>
       )}
 
