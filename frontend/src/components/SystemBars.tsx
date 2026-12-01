@@ -42,12 +42,16 @@ export default function SystemBars() {
 
     const update = () => {
       frame = 0;
+      const el = strip.current;
+      if (!el) return;
+      // Hidden here rather than left out of the HTML, so the server and the browser always render the same thing
+      // (only written when it changes: the write itself would wake the observer below)
+      const display = isLanding ? 'none' : '';
+      if (el.style.display !== display) el.style.display = display;
       if (isLanding) {
         setIcons(true);
         return;
       }
-      const el = strip.current;
-      if (!el) return;
       // The strip ignores taps (pointer-events: none), so this finds what's underneath it, just below the clock
       const below = document.elementFromPoint(window.innerWidth / 2, el.offsetHeight + 2);
       const rgb = backgroundOf(below) ?? backgroundOf(document.body) ?? [255, 255, 255];
@@ -73,8 +77,6 @@ export default function SystemBars() {
       window.removeEventListener('resize', schedule);
     };
   }, [pathname, isDarkMode, isLanding]);
-
-  if (isLanding) return null;
 
   return (
     <div
