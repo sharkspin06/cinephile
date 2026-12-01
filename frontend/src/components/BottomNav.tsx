@@ -50,7 +50,7 @@ export default function BottomNav({ active, isDarkMode, likedYouCount = 0, unrea
       className={`${inline ? 'shrink-0' : 'fixed inset-x-0 bottom-0'} z-40 px-4 pt-2 pb-[max(0.75rem,var(--safe-bottom))] pointer-events-none`}
     >
       <div
-        className={`pointer-events-auto mx-auto max-w-md flex items-center justify-between gap-1 p-1.5 rounded-full backdrop-blur-xl shadow-[0_12px_32px_-10px_rgba(0,0,0,0.35)] ring-1 ${
+        className={`nav-bubble pointer-events-auto mx-auto max-w-md flex items-center justify-between gap-1 p-1.5 rounded-full backdrop-blur-xl shadow-[0_12px_32px_-10px_rgba(0,0,0,0.35)] ring-1 ${
           isDarkMode ? 'bg-gray-900/90 ring-white/10' : 'bg-white/90 ring-black/5'
         }`}
       >

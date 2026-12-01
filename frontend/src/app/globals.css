@@ -130,8 +130,8 @@
 
 /* The dark accent flips to light so selected items and main buttons still stand out */
 .dark .theme-surface .bg-\[\#1f2937\] { background-color: #e5e7eb; }
-.dark .theme-surface .hover\:bg-\[\#111827\]:hover,
-.dark .theme-surface .hover\:bg-\[\#1f2937\]:hover { background-color: #ffffff; }
+.dark .theme-surface .hover\:bg-\[\#111827\]:hover:not(:disabled),
+.dark .theme-surface .hover\:bg-\[\#1f2937\]:hover:not(:disabled) { background-color: rgb(229 231 235 / 0.85); }
 .dark .theme-surface .bg-\[\#1f2937\].text-white,
 .dark .theme-surface .bg-\[\#1f2937\] .text-white { color: #111827; }
 .dark .theme-surface .border-\[\#1f2937\],
@@ -144,6 +144,28 @@
 .dark .theme-surface .focus\:ring-\[\#1f2937\]:focus { --tw-ring-color: rgb(255 255 255 / 0.08); }
 .dark .theme-surface .border-t-\[\#1f2937\] { border-top-color: #e5e7eb; }
 .dark .theme-surface .accent-\[\#1f2937\] { accent-color: #e5e7eb; }
+
+/*
+  Dark mode everywhere: flat, plain-colored buttons, fields and cards.
+  - No shadows and no outline rings (Tailwind's ring-* is drawn with box-shadow too).
+    Photos keep theirs, e.g. the avatar rings on "It's a match!", and so does the bottom navbar bubble.
+  - Light buttons no longer flash white on hover; they turn slightly see-through instead.
+  The fade itself comes from the transition every button and link already has (@layer base above).
+*/
+.dark :is(button, a, [role='button'], input, textarea, select, label),
+.dark :is([class*='shadow'], [class*='ring-']):not(img):not(.nav-bubble) {
+  box-shadow: none !important;
+}
+.dark .hover\:bg-white:hover:not(:disabled) { background-color: rgb(243 244 246 / 0.85); }
+.dark :where(input, textarea, select) {
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Saved logins keep their dark fill (Chrome paints it with an inset shadow) */
+.dark input.auth-input:-webkit-autofill,
+.dark input.auth-field:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #2a2e35 inset !important;
+  box-shadow: 0 0 0 1000px #2a2e35 inset !important;
+}
 
 @layer utilities {
   .gradient-text {
