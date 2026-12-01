@@ -103,10 +103,6 @@ class ApiClient {
   }
 
   // Profile
-  async getProfile() {
-    return this.request<any>('/api/profile');
-  }
-
   async updateProfile(data: any) {
     return this.request<any>('/api/profile', {
       method: 'PUT',
@@ -114,12 +110,16 @@ class ApiClient {
     });
   }
 
-  uploadPhoto(file: File) {
-    return this.sendPhoto('/api/profile/photo', file);
-  }
-
   addPhoto(file: File) {
     return this.sendPhoto('/api/profile/photos', file);
+  }
+
+  /** Removes one of your extra photos (not the profile picture); returns the photos left */
+  removePhoto(photoUrl: string) {
+    return this.request<{ photos: string[] }>('/api/profile/photos', {
+      method: 'DELETE',
+      body: JSON.stringify({ photoUrl }),
+    });
   }
 
   private async sendPhoto(endpoint: string, file: File) {
@@ -136,56 +136,30 @@ class ApiClient {
     });
 
     if (!response.ok) {
-      throw new Error('Failed to upload photo');
+      const error = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(error.error || 'Failed to upload photo'), { code: error.code });
     }
 
     return response.json();
   }
 
-  async deletePhoto(photoUrl: string) {
-    return this.request<any>('/api/profile/photo', {
-      method: 'DELETE',
-      body: JSON.stringify({ photoUrl }),
-    });
+  /**
+   * Whether a photo would be accepted as a profile picture (it has to show a face).
+   * Works before sign-up. If the check can't be reached it says yes; the upload checks again anyway.
+   */
+  async checkFace(file: File): Promise<{ ok: boolean; error?: string }> {
+    const formData = new FormData();
+    formData.append('photo', file);
+    try {
+      const response = await fetch(`${API_URL}/api/profile/face-check`, { method: 'POST', body: formData });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) return { ok: data.ok !== false, error: data.error };
+      return { ok: false, error: data.error || 'Couldn’t check that photo. Please try another.' };
+    } catch {
+      return { ok: true };
+    }
   }
 
-  // Users
-  async discoverUsers() {
-    return this.request<any[]>('/api/users/discover');
-  }
-
-  async getUserById(id: string) {
-    return this.request<any>(`/api/users/${id}`);
-  }
-
-  // Matches
-  async likeUser(userId: string) {
-    return this.request<any>(`/api/matches/like/${userId}`, {
-      method: 'POST',
-    });
-  }
-
-  async passUser(userId: string) {
-    return this.request<any>(`/api/matches/pass/${userId}`, {
-      method: 'POST',
-    });
-  }
-
-  async getMatches() {
-    return this.request<any[]>('/api/matches');
-  }
-
-  // Messages
-  async getMessages(matchId: string, limit?: number, cursor?: string) {
-    const params = new URLSearchParams();
-    if (limit) params.append('limit', limit.toString());
-    if (cursor) params.append('cursor', cursor);
-    
-    const queryString = params.toString();
-    const endpoint = `/api/messages/${matchId}${queryString ? `?${queryString}` : ''}`;
-    
-    return this.request<any>(endpoint);
-  }
 }
 
 export const api = new ApiClient();

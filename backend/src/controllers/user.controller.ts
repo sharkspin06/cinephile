@@ -1,120 +1,105 @@
 import { Response } from 'express';
-import { PrismaClient, Profile } from '@prisma/client';
+import { Profile } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { distanceBetween } from '../utils/distance.util';
 import { toPublicProfile } from '../utils/location.util';
 import { blockedUserIds, isBlockedBetween } from './safety.controller';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
-
-/**
- * Interface for profile with match score and distance
- */
 type ProfileWithScore = ReturnType<typeof toPublicProfile<Profile>> & {
   matchScore: number;
   distance?: number;
 };
 
-/**
- * Calculate match score between two profiles based on common interests
- * @param currentProfile - The current user's profile
- * @param targetProfile - The profile to compare against
- * @returns Match score (number of common interests)
- */
-const calculateMatchScore = (currentProfile: Profile, targetProfile: Profile): number => {
-  try {
-    const commonInterests = targetProfile.interests.filter((interest) =>
-      currentProfile.interests.includes(interest)
-    );
-    return commonInterests.length;
-  } catch (error) {
-    console.error('Error calculating match score:', error);
-    return 0;
-  }
+// Most people one Discover request returns. The app asks again when its stack runs out, and anyone
+// already liked or passed is left out, so the next request brings the next best people.
+const DISCOVER_BATCH = 50;
+// Upper bound on candidates scored per request, so a large user base can't make Discover slow
+const CANDIDATE_LIMIT = 1000;
+
+// "Interested in" is stored as man / woman / everyone. Older profiles used male / female.
+const GENDER_ALIASES: Record<string, string> = { male: 'man', female: 'woman', men: 'man', women: 'woman' };
+const normalizeGender = (value: string) => GENDER_ALIASES[value.toLowerCase()] ?? value.toLowerCase();
+
+/** Genders this person wants to see, or null for everyone (also when they haven't said) */
+const wantedGenders = (profile: Profile): string[] | null => {
+  const wanted = profile.preferredGender.map(normalizeGender);
+  return wanted.length === 0 || wanted.includes('everyone') ? null : wanted;
+};
+
+/** Every spelling another profile may have used for this person's gender in "interested in" */
+const genderSpellings = (gender: string) => {
+  const g = normalizeGender(gender);
+  return [g, ...Object.keys(GENDER_ALIASES).filter((alias) => GENDER_ALIASES[alias] === g)];
 };
 
 /**
- * Get list of user IDs that current user has already interacted with
- * @param currentUserId - The current user's ID
- * @returns Array of user IDs that have been liked or passed
+ * How well two people fit, used only to order Discover (a score of 0 still shows):
+ * shared top films count most, then shared genres, then wanting the same kind of relationship.
  */
+const calculateMatchScore = (me: Profile, them: Profile): number => {
+  const shared = (a: string[], b: string[]) => a.filter((x) => b.includes(x)).length;
+  return shared(me.topFilms, them.topFilms) * 3 + shared(me.interests, them.interests) * 2 + shared(me.relationshipGoals, them.relationshipGoals);
+};
+
+/** People already liked or passed */
 const getInteractedUserIds = async (currentUserId: string): Promise<string[]> => {
-  try {
-    // Get users that were liked
-    const existingLikes = await prisma.like.findMany({
-      where: { fromUserId: currentUserId },
-      select: { toUserId: true },
-    });
-    
-    // Get users that were passed
-    const existingPasses = await prisma.pass.findMany({
-      where: { fromUserId: currentUserId },
-      select: { toUserId: true },
-    });
-    
-    // Combine both lists and remove duplicates
-    const likedUserIds = existingLikes.map((like) => like.toUserId);
-    const passedUserIds = existingPasses.map((pass) => pass.toUserId);
-    const allInteractedIds = [...new Set([...likedUserIds, ...passedUserIds])];
-    
-    return allInteractedIds;
-  } catch (error) {
-    console.error('Error fetching interacted users:', error);
-    throw new Error('Failed to fetch user interaction history');
-  }
+  const [likes, passes] = await Promise.all([
+    prisma.like.findMany({ where: { fromUserId: currentUserId }, select: { toUserId: true } }),
+    prisma.pass.findMany({ where: { fromUserId: currentUserId }, select: { toUserId: true } }),
+  ]);
+  return [...new Set([...likes.map((l) => l.toUserId), ...passes.map((p) => p.toUserId)])];
 };
 
 /**
- * Fetch potential matches for the current user
- * @param currentUserId - The current user's ID
- * @param excludedUserIds - Array of user IDs to exclude from results
- * @returns Array of potential match profiles
+ * People who fit both ways: each is a gender the other wants to see, and each one's age is inside the
+ * other's age range. Distance is checked afterwards, since it needs both locations.
  */
-const fetchPotentialMatches = async (
-  currentUserId: string,
-  excludedUserIds: string[]
-): Promise<Profile[]> => {
-  try {
-    const potentialMatches = await prisma.profile.findMany({
-      where: {
-        userId: {
-          not: currentUserId,
-          notIn: excludedUserIds,
-        },
-      },
-      take: 50, // Limit to prevent performance issues
-    });
-    return potentialMatches;
-  } catch (error) {
-    console.error('Error fetching potential matches:', error);
-    throw new Error('Failed to fetch potential matches');
-  }
+const fetchCandidates = (me: Profile, excludedUserIds: string[]) => {
+  const myWanted = wantedGenders(me);
+  return prisma.profile.findMany({
+    where: {
+      userId: { not: me.userId, notIn: excludedUserIds },
+      // They're a gender I want to see
+      ...(myWanted ? { gender: { in: myWanted.flatMap(genderSpellings) } } : {}),
+      // I'm a gender they want to see (empty "interested in" means everyone)
+      OR: [
+        { preferredGender: { isEmpty: true } },
+        { preferredGender: { hasSome: ['everyone', ...genderSpellings(me.gender)] } },
+      ],
+      // Their age fits my range, and my age fits theirs
+      age: { gte: me.preferredAgeMin, lte: me.preferredAgeMax },
+      preferredAgeMin: { lte: me.age },
+      preferredAgeMax: { gte: me.age },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: CANDIDATE_LIMIT,
+  });
 };
 
+/** Inside both people's distance limits. Without both locations, distance can't be checked, so they stay. */
+const withinDistance = (me: Profile, them: Profile, distance: number | undefined) =>
+  distance === undefined ||
+  ((me.preferredDistance == null || distance <= me.preferredDistance) &&
+    (them.preferredDistance == null || distance <= them.preferredDistance));
+
 /**
- * Discover users endpoint - Returns a list of potential matches for the current user
- * Profiles are sorted by match score (common interests)
+ * Discover: people who fit both ways (gender, age and distance), best fit first, then nearest, then newest.
  * @route GET /api/users/discover
  * @access Private (requires authentication)
  */
 export const discoverUsers = async (req: AuthRequest, res: Response) => {
   try {
     const currentUserId = req.userId;
-
-    // Validate user ID
     if (!currentUserId) {
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    // Get current user's profile
-    const currentProfile = await prisma.profile.findUnique({
-      where: { userId: currentUserId },
-    });
-
-    if (!currentProfile) {
-      return res.status(404).json({ 
+    const me = await prisma.profile.findUnique({ where: { userId: currentUserId } });
+    if (!me) {
+      return res.status(404).json({
         error: 'Profile not found',
-        message: 'Please complete your profile setup before discovering users'
+        message: 'Please complete your profile setup before discovering users',
       });
     }
 
@@ -123,46 +108,27 @@ export const discoverUsers = async (req: AuthRequest, res: Response) => {
       getInteractedUserIds(currentUserId),
       blockedUserIds(currentUserId),
     ]);
+    const candidates = await fetchCandidates(me, [...interactedUserIds, ...blockedIds]);
 
-    // Fetch potential matches
-    const potentialMatches = await fetchPotentialMatches(currentUserId, [...interactedUserIds, ...blockedIds]);
-
-    // Calculate match scores and distances for each profile
-    const usersWithScores: ProfileWithScore[] = potentialMatches.map((profile) => {
-      const matchScore = calculateMatchScore(currentProfile, profile);
-
-      // Coordinates are used here and never sent: people see only the rounded distance
-      return {
-        ...toPublicProfile(profile),
-        matchScore,
-        distance: distanceBetween(currentProfile, profile),
-      };
-    });
-
-    // Filter to only show profiles with at least 1 matching interest
-    const matchedProfiles = usersWithScores.filter(profile => profile.matchScore > 0);
-
-    // Sort by match score (higher scores first)
-    matchedProfiles.sort((a, b) => b.matchScore - a.matchScore);
-
-    console.log(`[Discover] Found ${matchedProfiles.length} profiles with matching interests (out of ${usersWithScores.length} total) for user ${currentUserId}`);
-
-    // If no matches found, return all profiles (fallback)
-    // This prevents empty discover page if user has unique interests
-    const profilesToReturn = matchedProfiles.length > 0 ? matchedProfiles : usersWithScores;
-    
-    if (matchedProfiles.length === 0 && usersWithScores.length > 0) {
-      console.log(`[Discover] No matching interests found, returning all ${usersWithScores.length} profiles as fallback`);
+    // Coordinates are used here and never sent: people see only the rounded distance
+    const results: ProfileWithScore[] = [];
+    for (const them of candidates) {
+      const distance = distanceBetween(me, them);
+      if (!withinDistance(me, them, distance)) continue;
+      results.push({ ...toPublicProfile(them), matchScore: calculateMatchScore(me, them), distance });
     }
 
-    res.status(200).json(profilesToReturn);
+    // Candidates arrive newest first, and the sort keeps that order among equals
+    results.sort(
+      (a, b) =>
+        b.matchScore - a.matchScore ||
+        (a.distance ?? Number.MAX_SAFE_INTEGER) - (b.distance ?? Number.MAX_SAFE_INTEGER)
+    );
+
+    res.status(200).json(results.slice(0, DISCOVER_BATCH));
   } catch (error) {
     console.error('[Discover] Error:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Failed to discover users';
-    res.status(500).json({ 
-      error: 'Internal server error',
-      message: errorMessage
-    });
+    res.status(500).json({ error: 'Internal server error', message: 'Failed to discover users' });
   }
 };
 
@@ -202,7 +168,6 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
       where: { userId: req.userId },
     });
 
-    console.log(`[GetUser] Successfully fetched profile for user ${id}`);
     res.status(200).json({ ...toPublicProfile(profile), distance: distanceBetween(currentProfile, profile) });
   } catch (error) {
     console.error('[GetUser] Error:', error);

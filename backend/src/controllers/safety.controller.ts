@@ -1,8 +1,7 @@
 import { Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 export const REPORT_REASONS = ['child_safety', 'fake', 'inappropriate', 'harassment', 'scam', 'underage', 'other'] as const;
 const MAX_DETAILS_LENGTH = 1000;

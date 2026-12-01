@@ -3,7 +3,7 @@ import path from 'path';
 import { Request } from 'express';
 
 const fileFilter = (
-  req: Request,
+  _req: Request,
   file: Express.Multer.File,
   cb: multer.FileFilterCallback
 ) => {
@@ -21,6 +21,7 @@ const fileFilter = (
 // Files are held in memory until the controller uploads them to storage
 export const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  // Phone cameras often save 5-12 MB photos; they're shrunk to a few hundred KB before storing (photo-storage.util.ts)
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB
   fileFilter,
 });

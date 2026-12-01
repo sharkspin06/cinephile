@@ -3,8 +3,6 @@ import multer from 'multer';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { upload } from '../middleware/upload.middleware';
 import {
-  getMessages,
-  sendMessage,
   sendPhotoMessage,
   getConversations,
   getMessagesByUserId,
@@ -22,18 +20,14 @@ router.get('/conversations', authMiddleware, getConversations);
 // Get messages by user ID
 router.get('/:userId', authMiddleware, getMessagesByUserId);
 
-// Get messages by match ID (keep for backwards compatibility)
-router.get('/match/:matchId', authMiddleware, getMessages);
-
-// Send message
-router.post('/', authMiddleware, sendMessage);
+// Text messages are sent over the socket (socket/socket.ts)
 
 // Send a photo in a chat. Upload problems (too big, not an image) come back as a clear 400.
 const receivePhoto = (req: Request, res: Response, next: NextFunction) => {
   upload.single('photo')(req, res, (err: unknown) => {
     if (!err) return next();
     const tooBig = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE';
-    res.status(400).json({ error: tooBig ? 'Photos can be up to 5MB' : 'Only JPG, PNG, GIF or WebP photos can be sent' });
+    res.status(400).json({ error: tooBig ? 'Photos can be up to 15MB' : 'Only JPG, PNG, GIF or WebP photos can be sent' });
   });
 };
 router.post('/match/:matchId/photo', authMiddleware, receivePhoto, sendPhotoMessage);

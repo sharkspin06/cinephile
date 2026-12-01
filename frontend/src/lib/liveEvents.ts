@@ -5,8 +5,9 @@ import { useEffect, useRef } from 'react';
  * - likes:    someone liked you (or a like turned into a match), so "Liked you" lists and badges change
  * - matches:  a match was made or removed, so Matches / Messages lists change
  * - messages: a message arrived, so unread counts change
+ * - profile:  your own profile changed elsewhere (e.g. your verification selfie was reviewed)
  */
-export type LiveTopic = 'likes' | 'matches' | 'messages';
+export type LiveTopic = 'likes' | 'matches' | 'messages' | 'profile';
 
 const EVENT = 'cinephile:live';
 

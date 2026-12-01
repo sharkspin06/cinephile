@@ -1,16 +1,14 @@
 'use client';
 
 import { API_URL } from '@/lib/config';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Home, Heart, MessageCircle, Users, Search, LogOut, MoreVertical, UserX, X, Sparkles } from 'lucide-react';
+import { Heart, MessageCircle, Search, MoreVertical, UserX, X, Sparkles } from 'lucide-react';
 import { socketClient } from '@/lib/socket';
 import { useTheme } from '@/contexts/ThemeContext';
-import ThemeToggle from '@/components/ThemeToggle';
-import LogoutDialog from '@/components/LogoutDialog';
 import { useLiveUpdates } from '@/lib/liveEvents';
-import { clearLocalSession } from '@/lib/safety';
 import BottomNav from '@/components/BottomNav';
+import { isHydrated, isCached, useCachedState } from '@/lib/pageCache';
 
 interface Message {
   id: string;
@@ -44,11 +42,11 @@ const formatTimestamp = (timestamp: string) => {
 export default function MessagesPage() {
   const router = useRouter();
   const { isDarkMode } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  // Only the app's very first page waits a render before showing (lib/pageCache.ts)
+  const [mounted, setMounted] = useState(isHydrated);
   const [searchQuery, setSearchQuery] = useState('');
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [messages, setMessages] = useCachedState<Message[]>('conversations', []);
+  const [loading, setLoading] = useState(!isCached('conversations'));
   const [showUnmatchModal, setShowUnmatchModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState<{ id: string; name: string } | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -124,15 +122,7 @@ export default function MessagesPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [openMenuId]);
 
-  const handleLogout = () => {
-    setShowLogoutModal(true);
-  };
 
-  const confirmLogout = () => {
-    setShowLogoutModal(false);
-    clearLocalSession();
-    router.replace('/');
-  };
 
   const fetchMessages = async (cursor?: string | null) => {
     try {
@@ -161,7 +151,7 @@ export default function MessagesPage() {
       if (response.ok) {
         const data = await response.json();
         const transformedMessages = data.conversations.map((conv: any) => {
-          let avatarUrl = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop';
+          let avatarUrl = '/images/no-photo.svg';
           
           if (conv.user.profile?.photos?.[0]) {
             const photoPath = conv.user.profile.photos[0];
@@ -276,37 +266,12 @@ export default function MessagesPage() {
 
   if (!mounted) return null;
 
-  if (loading) {
-    return (
-      <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'} flex items-center justify-center`}>
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-[#1f2937] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className={isDarkMode ? 'text-gray-300' : 'text-gray-600'}>Loading messages...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className={`min-h-screen flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      {/* Header */}
-      <header className={`min-h-[72px] px-4 sm:px-6 py-4 flex items-center justify-center relative ${isDarkMode ? 'bg-gray-800 border-b border-gray-700' : 'bg-white border-b border-gray-200'}`}>
-        <div className="absolute left-2 sm:left-6">
-          <ThemeToggle />
-        </div>
-
-
-        <button
-          onClick={handleLogout}
-          className={`absolute right-2 sm:right-6 flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 transition-all duration-200 ease-out ${isDarkMode ? 'text-gray-300 hover:text-[#1f2937]' : 'text-gray-600 hover:text-[#1f2937]'}`}
-        >
-          <LogOut className="w-5 h-5" />
-          <span className="text-xs sm:text-sm font-medium hidden sm:inline">Logout</span>
-        </button>
-      </header>
 
       {/* Messages */}
-      <main className="flex-1 pb-28 overflow-y-auto">
+      <main className={`flex-1 pb-28 overflow-y-auto ${loading ? 'invisible' : 'animate-fadeIn'}`}>
         <div className="max-w-2xl mx-auto">
           {/* Title + search */}
           <div className="px-5 sm:px-6 pt-6 pb-4">
@@ -451,7 +416,7 @@ export default function MessagesPage() {
                             isDarkMode ? 'ring-offset-gray-900' : 'ring-offset-gray-50'
                           }`}
                           onError={(e) => {
-                            e.currentTarget.src = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop';
+                            e.currentTarget.src = '/images/no-photo.svg';
                           }}
                         />
                         {message.isOnline && (
@@ -563,13 +528,6 @@ export default function MessagesPage() {
       {/* Bottom Navigation */}
       <BottomNav active="messages" isDarkMode={isDarkMode} likedYouCount={likedYouCount} />
 
-      {/* Logout confirmation */}
-      <LogoutDialog
-        open={showLogoutModal}
-        onCancel={() => setShowLogoutModal(false)}
-        onConfirm={confirmLogout}
-        isDarkMode={isDarkMode}
-      />
 
       {/* Unmatch Confirmation Modal */}
       {showUnmatchModal && selectedUser && (

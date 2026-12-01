@@ -3,7 +3,7 @@
 import { API_URL } from '@/lib/config';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Send, Heart, Users, MessageCircle, Check, CheckCheck, MoreVertical, UserX, Home, Smile, ImagePlus, X, Flag, Ban } from 'lucide-react';
+import { Send, Heart, MessageCircle, Check, CheckCheck, MoreVertical, UserX, Smile, ImagePlus, X, Flag, Ban } from 'lucide-react';
 import PhotoViewer from '@/components/PhotoViewer';
 import SafetyDialog, { type SafetyMode } from '@/components/SafetyDialog';
 import BackButton from '@/components/BackButton';
@@ -11,9 +11,10 @@ import ProfileSheet, { SheetProfile } from '@/components/ProfileSheet';
 import { socketClient } from '@/lib/socket';
 import { playReceiveSound, playSendSound, unlockSounds } from '@/lib/sounds';
 import { useTheme } from '@/contexts/ThemeContext';
-import ThemeToggle from '@/components/ThemeToggle';
 import { useLiveUpdates } from '@/lib/liveEvents';
 import BottomNav from '@/components/BottomNav';
+import { isHydrated } from '@/lib/pageCache';
+import VerifiedBadge from '@/components/VerifiedBadge';
 
 interface Message {
   id: string;
@@ -34,7 +35,7 @@ interface Message {
 }
 
 // Same limit the server applies to uploads
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024; // Matches the backend upload limit
 
 // Within this distance (px) of the bottom, new messages keep the chat scrolled to the end
 const NEAR_BOTTOM_PX = 120;
@@ -69,6 +70,7 @@ interface UserProfile {
   name: string;
   image: string;
   distance?: number;
+  verified?: boolean;
 }
 
 export default function ChatPage() {
@@ -95,12 +97,11 @@ function ChatPageContent() {
   const [showProfile, setShowProfile] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string>('');
   const [loading, setLoading] = useState(true);
-  const [mounted, setMounted] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  // Only the app's very first page waits a render before showing (lib/pageCache.ts)
+  const [mounted, setMounted] = useState(isHydrated);
   const [likedYouCount, setLikedYouCount] = useState(0);
   // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
   useLiveUpdates(['likes'], () => fetchLikedYouCount());
-  useLiveUpdates(['messages'], () => fetchUnreadCount());
   const [showMenu, setShowMenu] = useState(false);
   // Message whose emoji picker is open
   const [reactingTo, setReactingTo] = useState<string | null>(null);
@@ -156,7 +157,6 @@ function ChatPageContent() {
     setMounted(true);
     fetchUserProfile();
     fetchMessages();
-    fetchUnreadCount();
     fetchLikedYouCount();
     
     // Get current user ID from token
@@ -336,7 +336,7 @@ function ChatPageContent() {
       if (response.ok) {
         const data = await response.json();
         console.log('User profile data:', data); // Debug log
-        let imageUrl = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop';
+        let imageUrl = '/images/no-photo.svg';
         
         if (data.photos?.[0]) {
           // Check if the photo URL already starts with http
@@ -349,6 +349,7 @@ function ChatPageContent() {
           name: data.name || 'Unknown',
           image: imageUrl,
           distance: data.distance,
+          verified: Boolean(data.verified),
         });
         const toUrl = (p: string) => (p.startsWith('http') ? p : `${API_URL}${p}`);
         setFullProfile({
@@ -370,6 +371,7 @@ function ChatPageContent() {
           gender: data.gender,
           preferredGender: data.preferredGender || [],
           relationshipGoals: data.relationshipGoals || [],
+          verified: Boolean(data.verified),
         });
       }
     } catch (error) {
@@ -425,26 +427,6 @@ function ChatPageContent() {
     } finally {
       setLoading(false);
       setLoadingMore(false);
-    }
-  };
-
-  const fetchUnreadCount = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      const response = await fetch(`${API_URL}/api/messages/unread/count`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setUnreadCount(data.unreadCount || 0);
-      }
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
     }
   };
 
@@ -539,7 +521,7 @@ function ChatPageContent() {
       return;
     }
     if (file.size > MAX_PHOTO_BYTES) {
-      alert('Photos can be up to 5MB.');
+      alert('Photos can be up to 15MB.');
       return;
     }
     if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.previewUrl);
@@ -627,16 +609,6 @@ function ChatPageContent() {
 
   if (!mounted) return null;
 
-  if (loading) {
-    return (
-      <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'} flex items-center justify-center`}>
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-[#1f2937] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className={isDarkMode ? 'text-gray-300' : 'text-gray-600'}>Loading chat...</p>
-        </div>
-      </div>
-    );
-  }
 
   // Day label for the divider between messages ("Today", "Yesterday", or a date)
   const dayLabel = (iso: string) => {
@@ -656,7 +628,7 @@ function ChatPageContent() {
     'Seen anything good lately?',
     'Which film would you pick for a first date?',
   ];
-  const avatarFallback = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop';
+  const avatarFallback = '/images/no-photo.svg';
 
   const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥', '🍿'];
   const myReaction = (m: Message) => m.reactions?.find((r) => r.userId === currentUserId)?.emoji;
@@ -730,8 +702,9 @@ function ChatPageContent() {
                 }}
               />
               <div className="min-w-0">
-                <h1 className={`text-[15px] font-bold leading-tight truncate ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>
-                  {userProfile.name}
+                <h1 className={`text-[15px] font-bold leading-tight truncate flex items-center gap-1 ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>
+                  <span className="truncate">{userProfile.name}</span>
+                  {userProfile.verified && <VerifiedBadge className="w-4 h-4" />}
                 </h1>
                 <p className={`text-xs truncate ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
                   {userProfile.distance !== undefined ? `${userProfile.distance} km away` : 'Matched on Cinephile'}
@@ -800,7 +773,7 @@ function ChatPageContent() {
       </header>
 
       {/* Messages */}
-      <main ref={messagesContainerRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-6">
+      <main ref={messagesContainerRef} onScroll={handleScroll} className={`flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-6 ${loading ? 'invisible' : 'animate-fadeIn'}`}>
         <div className="max-w-2xl mx-auto">
           {hasMore && messages.length > 0 && (
             <div className="flex justify-center pb-4">

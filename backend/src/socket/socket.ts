@@ -1,9 +1,8 @@
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
 import { sendMessagePush } from '../utils/push.util';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 // Longest chat message accepted (characters, after trimming)
 const MAX_MESSAGE_LENGTH = 2000;
@@ -33,8 +32,6 @@ export const initializeSocket = (io: Server) => {
   });
 
   io.on('connection', (socket: AuthSocket) => {
-    console.log(`User connected: ${socket.userId}`);
-
     // Join user's personal room
     socket.join(`user:${socket.userId}`);
 
@@ -51,7 +48,6 @@ export const initializeSocket = (io: Server) => {
           (match.user1Id === socket.userId || match.user2Id === socket.userId)
         ) {
           socket.join(`match:${matchId}`);
-          console.log(`User ${socket.userId} joined match ${matchId}`);
         }
       } catch (error) {
         console.error('Join match error:', error);
@@ -202,10 +198,6 @@ export const initializeSocket = (io: Server) => {
         userId: socket.userId,
         isTyping: data.isTyping,
       });
-    });
-
-    socket.on('disconnect', () => {
-      console.log(`User disconnected: ${socket.userId}`);
     });
   });
 };

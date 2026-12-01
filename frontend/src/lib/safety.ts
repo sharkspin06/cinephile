@@ -2,6 +2,7 @@ import { API_URL } from './config';
 import { getMyUserId } from './seenMatches';
 import { socketClient } from './socket';
 import { unregisterPush } from './push';
+import { clearPageCache } from './pageCache';
 
 export const REPORT_REASONS = [
   { value: 'child_safety', label: 'Child safety concern (sexual content or contact involving a minor)' },
@@ -49,4 +50,6 @@ export function clearLocalSession() {
   if (myUserId) localStorage.removeItem(`seenMatches:${myUserId}`);
   ['token', 'seenProfileIds', 'locationRefreshedAt'].forEach((key) => localStorage.removeItem(key));
   socketClient.disconnect();
+  // The next person to sign in on this device must not see this person's remembered lists
+  clearPageCache();
 }

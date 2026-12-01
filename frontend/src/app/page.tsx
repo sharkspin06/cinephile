@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
 import Wordmark from '@/components/Wordmark';
 import PosterBackdrop from '@/components/PosterBackdrop';
 import BetaModals, { type BetaModal } from '@/components/BetaModals';

@@ -9,7 +9,7 @@ interface MatchModalProps {
   onMessage: () => void;
 }
 
-const FALLBACK = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&h=400&fit=crop';
+const FALLBACK = '/images/no-photo.svg';
 
 // A few film icons drifting up behind the photos (a touch larger than hearts were, so the frames read clearly)
 const FLOATING_FILMS = [

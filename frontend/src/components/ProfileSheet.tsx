@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import PhotoCarousel from '@/components/PhotoCarousel';
 import SafetyDialog, { type SafetyMode } from '@/components/SafetyDialog';
+import VerifiedBadge from '@/components/VerifiedBadge';
 
 /** Full profile shown as a sheet: used on Discover (with Pass/Like) and in Chat (view only) */
 export interface SheetProfile {
@@ -28,6 +29,8 @@ export interface SheetProfile {
   gender?: string | null;
   preferredGender?: string[];
   relationshipGoals?: string[];
+  /** Selfie-verified: shows the ✓ badge */
+  verified?: boolean;
   location_detail?: string;
   lives_in?: string;
 }
@@ -93,7 +96,7 @@ export default function ProfileSheet({ open, profile: maybeProfile, isDarkMode, 
             <PhotoCarousel
               photos={profile.photos?.length ? profile.photos : [profile.image]}
               alt={profile.name}
-              fallback="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&h=1000&fit=crop"
+              fallback="/images/no-photo.svg"
             />
             <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/40 to-transparent pointer-events-none" />
             <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/85 via-black/40 to-transparent pointer-events-none" />
@@ -110,6 +113,7 @@ export default function ProfileSheet({ open, profile: maybeProfile, isDarkMode, 
               <h2 className="text-[34px] leading-none font-extrabold tracking-tight">
                 {profile.name}
                 <span className="font-light text-white/90">, {profile.age}</span>
+                {profile.verified && <VerifiedBadge className="w-7 h-7 ml-1.5 -mt-1" />}
               </h2>
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/85">
                 {profile.location && (
@@ -152,7 +156,7 @@ export default function ProfileSheet({ open, profile: maybeProfile, isDarkMode, 
                         alt={`Film ${index + 1}`}
                         className="w-full h-full object-cover"
                         onError={(e) => {
-                          e.currentTarget.src = 'https://via.placeholder.com/400x600/1f2937/ffffff?text=Film';
+                          e.currentTarget.src = '/images/no-poster.svg';
                         }}
                       />
                       <span className="absolute top-1 left-1 w-5 h-5 rounded-full bg-white/90 text-gray-900 text-[10px] font-bold flex items-center justify-center">

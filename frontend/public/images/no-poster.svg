@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice">
+  <!-- Shown when a film poster fails to load -->
+  <rect width="400" height="600" fill="#1f2937"/>
+  <g fill="none" stroke="#6b7280" stroke-width="14" stroke-linejoin="round">
+    <rect x="120" y="230" width="160" height="140" rx="10"/>
+    <path d="M120 270h160M160 230v40M200 230v40M240 230v40"/>
+  </g>
+</svg>

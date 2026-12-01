@@ -13,6 +13,7 @@ import accountRoutes from './routes/account.routes';
 import passRoutes from './routes/pass.routes';
 import betaRoutes from './routes/beta.routes';
 import pushRoutes from './routes/push.routes';
+import { verificationRoutes, adminVerificationRoutes } from './routes/verification.routes';
 import { initializeSocket } from './socket/socket';
 
 dotenv.config();
@@ -51,6 +52,8 @@ const io = new Server(httpServer, {
 app.set('io', io);
 
 // Middleware
+// Render (and most hosts) sit behind one proxy: use the visitor's real address for rate limits
+app.set('trust proxy', 1);
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use('/uploads', express.static('uploads'));
@@ -67,29 +70,16 @@ app.use('/api/safety', safetyRoutes);
 app.use('/api/account', accountRoutes);
 app.use('/api/beta', betaRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/verification', verificationRoutes);
+app.use('/api/admin/verifications', adminVerificationRoutes);
 
-// Root endpoint
-app.get('/', (req, res) => {
-  res.json({ 
-    name: 'MatchFlix API',
-    version: '1.0.0',
-    status: 'running',
-    endpoints: {
-      health: '/api/health',
-      auth: '/api/auth',
-      profile: '/api/profile',
-      users: '/api/users',
-      matches: '/api/matches',
-      likes: '/api/likes',
-      passes: '/api/passes',
-      messages: '/api/messages'
-    }
-  });
+// Root endpoint and health check (hosting uptime checks call these)
+app.get('/', (_req, res) => {
+  res.json({ name: 'Cinephile API', status: 'running' });
 });
 
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', message: 'MatchFlix API is running' });
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
 });
 
 // Initialize Socket.io

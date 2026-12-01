@@ -1,12 +1,12 @@
-import { Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
-import { savePhoto, removeStoredPhoto } from '../utils/photo-storage.util';
+import { savePhoto, removeStoredPhoto, isRealImage } from '../utils/photo-storage.util';
+import { hasFace, NO_FACE_MESSAGE } from '../utils/face-detect.util';
 import { ageFromBirthday, parseBirthday, MIN_DATING_AGE } from '../utils/age-range.util';
 import { parseCoordinates } from '../utils/location.util';
 import { parseLetterboxdUsername } from '../utils/letterboxd.util';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 export const getProfile = async (req: AuthRequest, res: Response) => {
   try {
@@ -59,12 +59,6 @@ export const updateProfile = async (req: AuthRequest, res: Response) => {
       preferredDistance,
     } = req.body;
 
-    console.log('=== UPDATE PROFILE REQUEST ===');
-    console.log('Received topFilms:', topFilms);
-    console.log('Received interests:', interests);
-    console.log('Received zodiac:', zodiac);
-    console.log('Received education:', education);
-    console.log('Full request body:', req.body);
 
     const updateData: any = {};
 
@@ -130,7 +124,6 @@ export const updateProfile = async (req: AuthRequest, res: Response) => {
       data: updateData,
     });
 
-    console.log(`[UpdateProfile] Updated profile for user ${req.userId}`);
 
     res.json(profile);
   } catch (error) {
@@ -153,6 +146,11 @@ export const uploadPhoto = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Profile not found' });
     }
 
+    // This becomes the profile picture, so it has to show a face
+    if (!(await hasFace(req.file.buffer))) {
+      return res.status(400).json({ error: NO_FACE_MESSAGE, code: 'NO_FACE' });
+    }
+
     const photoUrl = await savePhoto(req.file);
 
     // Delete old profile picture from storage if it exists
@@ -169,20 +167,37 @@ export const uploadPhoto = async (req: AuthRequest, res: Response) => {
       where: { userId: req.userId },
       data: {
         photos: updatedPhotos,
+        // The badge vouched for the old main photo; a new one needs a new selfie check
+        ...(profile.verified ? { verified: false, verifiedAt: null } : {}),
       },
     });
 
-    res.json({ photoUrl, photos: updatedProfile.photos });
+    res.json({ photoUrl, photos: updatedProfile.photos, verified: updatedProfile.verified });
   } catch (error) {
     console.error('Upload photo error:', error);
     res.status(500).json({ error: 'Failed to upload photo' });
   }
 };
 
+// Profile picture plus extras
+export const MAX_PHOTOS = 6;
+
 export const addPhoto = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    // The first photo is the profile picture, so it has to show a face
+    const profile = await prisma.profile.findUnique({ where: { userId: req.userId }, select: { photos: true } });
+    if (!profile) {
+      return res.status(404).json({ error: 'Profile not found' });
+    }
+    if (profile.photos.length >= MAX_PHOTOS) {
+      return res.status(400).json({ error: `You can have up to ${MAX_PHOTOS} photos. Remove one to add another.` });
+    }
+    if (profile.photos.length === 0 && !(await hasFace(req.file.buffer))) {
+      return res.status(400).json({ error: NO_FACE_MESSAGE, code: 'NO_FACE' });
     }
 
     const photoUrl = await savePhoto(req.file);
@@ -201,33 +216,63 @@ export const addPhoto = async (req: AuthRequest, res: Response) => {
   }
 };
 
-export const deletePhoto = async (req: AuthRequest, res: Response) => {
+/**
+ * @route DELETE /api/profile/photos  { photoUrl }
+ * Removes one of your extra photos. Only a photo that's really in your own profile can be removed
+ * (so nobody can delete someone else's file), and never the profile picture: that one is changed
+ * instead, since it has to show your face and is what verification checked.
+ */
+export const removePhoto = async (req: AuthRequest, res: Response) => {
   try {
-    const { photoUrl } = req.body;
+    const photoUrl = req.body?.photoUrl;
+    if (typeof photoUrl !== 'string' || !photoUrl) {
+      return res.status(400).json({ error: 'Choose a photo to remove' });
+    }
 
-    const profile = await prisma.profile.findUnique({
-      where: { userId: req.userId },
-    });
-
+    const profile = await prisma.profile.findUnique({ where: { userId: req.userId }, select: { photos: true } });
     if (!profile) {
       return res.status(404).json({ error: 'Profile not found' });
     }
 
-    await removeStoredPhoto(photoUrl);
-
-    // Remove from database
-    const updatedPhotos = profile.photos.filter((photo) => photo !== photoUrl);
+    const index = profile.photos.indexOf(photoUrl);
+    if (index === -1) {
+      // Already gone (e.g. removed on another device): just send back what's there
+      return res.json({ photos: profile.photos });
+    }
+    if (index === 0) {
+      return res.status(400).json({ error: 'Your profile picture can’t be removed. Change it instead.' });
+    }
 
     const updatedProfile = await prisma.profile.update({
       where: { userId: req.userId },
-      data: {
-        photos: updatedPhotos,
-      },
+      data: { photos: profile.photos.filter((_, i) => i !== index) },
+      select: { photos: true },
     });
+    // Only after the profile no longer points at it
+    await removeStoredPhoto(photoUrl);
 
     res.json({ photos: updatedProfile.photos });
   } catch (error) {
-    console.error('Delete photo error:', error);
-    res.status(500).json({ error: 'Failed to delete photo' });
+    console.error('Remove photo error:', error);
+    res.status(500).json({ error: 'Couldn’t remove that photo. Please try again.' });
+  }
+};
+
+/**
+ * @route POST /api/profile/face-check  multipart: photo
+ * Tells the app straight away whether a photo would be accepted as a profile picture, so people
+ * find out when they pick it instead of after signing up. Uploads still check again on their own.
+ */
+export const checkFace = async (req: Request, res: Response) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    if (!isRealImage(req.file.buffer)) return res.status(400).json({ error: 'That file isn’t a photo.' });
+
+    const face = await hasFace(req.file.buffer);
+    res.json(face ? { ok: true } : { ok: false, error: NO_FACE_MESSAGE, code: 'NO_FACE' });
+  } catch (error) {
+    console.error('Face check error:', error);
+    // Never block someone because the check itself broke; the upload checks again
+    res.json({ ok: true });
   }
 };

@@ -3,13 +3,11 @@
 import { API_URL } from '@/lib/config';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Home, Heart, MessageCircle, Users, LogOut, Sparkles, Lock } from 'lucide-react';
+import { Heart, Sparkles, Lock } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
-import ThemeToggle from '@/components/ThemeToggle';
-import LogoutDialog from '@/components/LogoutDialog';
 import { useLiveUpdates } from '@/lib/liveEvents';
-import { clearLocalSession } from '@/lib/safety';
 import BottomNav from '@/components/BottomNav';
+import { isHydrated, isCached, useCachedState } from '@/lib/pageCache';
 
 interface Profile {
   userId: string;
@@ -23,35 +21,22 @@ interface Profile {
 export default function LikedYouPage() {
   const router = useRouter();
   const { isDarkMode } = useTheme();
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [mounted, setMounted] = useState(false);
-  const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [likedYouCount, setLikedYouCount] = useState(0);
+  const [profiles, setProfiles] = useCachedState<Profile[]>('liked-you', []);
+  const [loading, setLoading] = useState(!isCached('liked-you'));
+  // Only the app's very first page waits a render before showing (lib/pageCache.ts)
+  const [mounted, setMounted] = useState(isHydrated);
   // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
-  useLiveUpdates(['likes'], () => {
-    fetchLikedYouProfiles();
-    fetchLikedYouCount();
-  });
+  useLiveUpdates(['likes'], () => fetchLikedYouProfiles());
   useLiveUpdates(['messages'], () => fetchUnreadCount());
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     setMounted(true);
     fetchLikedYouProfiles();
-    fetchLikedYouCount();
     fetchUnreadCount();
   }, []);
 
-  const handleLogout = () => {
-    setShowLogoutModal(true);
-  };
 
-  const confirmLogout = () => {
-    setShowLogoutModal(false);
-    clearLocalSession();
-    router.replace('/');
-  };
 
   const fetchLikedYouProfiles = async () => {
     try {
@@ -73,7 +58,7 @@ export default function LikedYouPage() {
         console.log('Number of people who liked you:', data.length);
         
         const transformedProfiles = data.map((profile: any) => {
-          let imageUrl = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&h=1200&fit=crop';
+          let imageUrl = '/images/no-photo.svg';
           
           if (profile.photos?.[0]) {
             const photoPath = profile.photos[0];
@@ -105,26 +90,6 @@ export default function LikedYouPage() {
     }
   };
 
-  const fetchLikedYouCount = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      const response = await fetch(`${API_URL}/api/likes/received`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setLikedYouCount(data.length || 0);
-      }
-    } catch (error) {
-      console.error('Error fetching liked you count:', error);
-    }
-  };
-
   const fetchUnreadCount = async () => {
     try {
       const token = localStorage.getItem('token');
@@ -147,39 +112,12 @@ export default function LikedYouPage() {
 
   if (!mounted) return null;
 
-  if (loading) {
-    return (
-      <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'} flex items-center justify-center`}>
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-[#1f2937] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className={isDarkMode ? 'text-gray-300' : 'text-gray-600'}>Loading profiles...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className={`min-h-screen flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      {/* Header */}
-      <header className={`min-h-[72px] px-4 sm:px-6 py-4 flex items-center justify-center relative ${isDarkMode ? 'bg-gray-800 border-b border-gray-700' : 'bg-white border-b border-gray-200'}`}>
-        {/* Dark Mode Toggle */}
-        <div className="absolute left-2 sm:left-6">
-          <ThemeToggle />
-        </div>
-
-
-        {/* Logout Button */}
-        <button
-          onClick={handleLogout}
-          className={`absolute right-2 sm:right-6 flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 transition-all duration-200 ease-out ${isDarkMode ? 'text-gray-300 hover:text-[#1f2937]' : 'text-gray-600 hover:text-[#1f2937]'}`}
-        >
-          <LogOut className="w-5 h-5" />
-          <span className="text-xs sm:text-sm font-medium hidden sm:inline">Logout</span>
-        </button>
-      </header>
 
       {/* Main Content */}
-      <main className="flex-1 px-5 sm:px-6 pt-6 pb-28">
+      <main className={`flex-1 px-5 sm:px-6 pt-6 pb-28 ${loading ? 'invisible' : 'animate-fadeIn'}`}>
         <div className="max-w-3xl mx-auto">
           {/* Header */}
           <div className="flex items-end justify-between gap-4 mb-6">
@@ -263,7 +201,7 @@ export default function LikedYouPage() {
                       alt=""
                       className="w-full h-full object-cover blur-2xl scale-110"
                       onError={(e) => {
-                        e.currentTarget.src = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&h=1200&fit=crop';
+                        e.currentTarget.src = '/images/no-photo.svg';
                       }}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
@@ -292,15 +230,8 @@ export default function LikedYouPage() {
       </main>
 
       {/* Bottom Navigation */}
-      <BottomNav active="liked" isDarkMode={isDarkMode} />
+      <BottomNav active="liked" isDarkMode={isDarkMode} unreadCount={unreadCount} />
 
-      {/* Logout confirmation */}
-      <LogoutDialog
-        open={showLogoutModal}
-        onCancel={() => setShowLogoutModal(false)}
-        onConfirm={confirmLogout}
-        isDarkMode={isDarkMode}
-      />
     </div>
   );
 }

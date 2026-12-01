@@ -86,7 +86,7 @@ export default function ForgotPasswordPage() {
       setResendIn(result.resendInSeconds);
       return true;
     } catch (err: any) {
-      if (err.status === 429 && err.retryAfter) {
+      if (err.status === 429 && err.retryAfter && err.code !== 'RATE_LIMITED') {
         // A code went out less than a minute ago and still works
         setResendIn(err.retryAfter);
         return true;

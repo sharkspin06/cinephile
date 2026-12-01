@@ -56,7 +56,7 @@ const INTERESTS = [
 
 const MIN_AGE = 18;
 const MAX_AGE = 100;
-const MAX_PHOTO_SIZE = 5 * 1024 * 1024; // Matches the backend upload limit
+const MAX_PHOTO_SIZE = 15 * 1024 * 1024; // Matches the backend upload limit
 const FILM_COUNT = 4;
 const CODE_LENGTH = 6;
 
@@ -161,6 +161,7 @@ export default function RegisterPage() {
     outcome: 'blocked' | 'unavailable';
   } | null>(null);
   const [photos, setPhotos] = useState<(File | null)[]>([null, null]);
+  const [checkingPhoto, setCheckingPhoto] = useState(false);
   const [previewUrls, setPreviewUrls] = useState<(string | null)[]>([null, null]);
   const [topFilms, setTopFilms] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -320,7 +321,7 @@ export default function RegisterPage() {
       setResendIn(result.resendInSeconds);
       return true;
     } catch (err: any) {
-      if (err.status === 429 && err.retryAfter) {
+      if (err.status === 429 && err.retryAfter && err.code !== 'RATE_LIMITED') {
         // A code went out less than a minute ago and still works
         setResendIn(err.retryAfter);
         return true;
@@ -402,16 +403,28 @@ export default function RegisterPage() {
     return '';
   };
 
-  const handlePhotoChange = (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // picking the same file again after an error still triggers a change
     if (!file) return;
 
     if (file.size > MAX_PHOTO_SIZE) {
-      setError('Each photo must be smaller than 5MB');
+      setError('Each photo must be smaller than 15MB');
       return;
     }
 
     setError('');
+    // The first photo is the profile picture: it has to show a face
+    if (index === 0) {
+      setCheckingPhoto(true);
+      const result = await api.checkFace(file);
+      setCheckingPhoto(false);
+      if (!result.ok) {
+        setError(result.error || 'Your profile picture needs to clearly show your face.');
+        return;
+      }
+    }
+
     setPhotos((current) => current.map((photo, i) => (i === index ? file : photo)));
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -948,28 +961,34 @@ export default function RegisterPage() {
 
         {/* Step 9: Photos */}
         {step === STEPS.PHOTOS && (
-          <StepCard title="Add your first 2 photos" subtitle="Your first photo will be your profile picture" error={error} onBack={handleBack}>
+          <StepCard title="Add your first 2 photos" subtitle="Your first photo is your profile picture, so it needs to show your face" error={error} onBack={handleBack}>
             <div className="grid grid-cols-2 gap-3">
               {photos.map((_, index) => (
                 <label key={index} className="aspect-[3/4] cursor-pointer rounded-lg overflow-hidden border-2 border-dashed border-gray-300 hover:border-[#1f2937] transition-all duration-200 ease-out">
-                  {previewUrls[index] ? (
+                  {index === 0 && checkingPhoto ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-gray-500">
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                      <span className="text-sm">Checking photo…</span>
+                    </div>
+                  ) : previewUrls[index] ? (
                     <img src={previewUrls[index] as string} alt={`Photo ${index + 1}`} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-gray-500">
                       <Upload className="w-6 h-6" />
-                      <span className="text-sm">Photo {index + 1}</span>
+                      <span className="text-sm">{index === 0 ? 'Photo of you' : `Photo ${index + 1}`}</span>
                     </div>
                   )}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/gif,image/webp"
                     onChange={(e) => handlePhotoChange(index, e)}
+                    disabled={checkingPhoto}
                     className="hidden"
                   />
                 </label>
               ))}
             </div>
-            <button onClick={() => continueIf(photos.every(Boolean) ? '' : 'Please add 2 photos')} className={PRIMARY_BUTTON}>
+            <button onClick={() => continueIf(photos.every(Boolean) ? '' : 'Please add 2 photos')} disabled={checkingPhoto} className={PRIMARY_BUTTON}>
               Continue
             </button>
           </StepCard>

@@ -1,4 +1,5 @@
 import path from 'path';
+import sharp from 'sharp';
 import supabase from '../config/supabase.config';
 
 const PHOTO_BUCKET = 'photos';
@@ -7,6 +8,35 @@ const PUBLIC_URL_PREFIX = storage.getPublicUrl('').data.publicUrl;
 const UPLOAD_ATTEMPTS = 5;
 const RETRY_DELAY_MS = 1000;
 
+// Photos are stored at most this many pixels on their longest side: sharp on any phone screen,
+// and a 5-10 MB camera photo becomes roughly 150-400 KB
+const MAX_PHOTO_SIDE = 1440;
+const JPEG_QUALITY = 82;
+
+/**
+ * Shrinks a photo before it's stored: turned upright (phones often save photos sideways with a
+ * "rotate me" tag), at most MAX_PHOTO_SIDE pixels, re-saved as JPEG. Re-saving also drops the
+ * photo's hidden details, such as the GPS location where it was taken. GIFs stay as they are so
+ * animated ones keep moving. If the image can't be processed, the original is kept.
+ */
+export const shrinkPhoto = async (file: Express.Multer.File): Promise<{ buffer: Buffer; contentType: string; extension: string }> => {
+  const original = { buffer: file.buffer, contentType: file.mimetype, extension: path.extname(file.originalname).toLowerCase() };
+  if (file.mimetype === 'image/gif') return original;
+  try {
+    const buffer = await sharp(file.buffer, { failOn: 'none' })
+      .rotate()
+      .resize({ width: MAX_PHOTO_SIDE, height: MAX_PHOTO_SIDE, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' }) // transparent PNGs get a white background instead of black
+      .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
+      .toBuffer();
+    // Always the re-saved version, even if a tiny original was smaller: it's upright and has no hidden details
+    return { buffer, contentType: 'image/jpeg', extension: '.jpg' };
+  } catch (error) {
+    console.warn('Could not shrink photo, storing the original:', error);
+    return original;
+  }
+};
+
 /**
  * Upload a photo to Supabase Storage
  * @param file - The file received by the upload middleware
@@ -14,13 +44,13 @@ const RETRY_DELAY_MS = 1000;
  * @returns The photo's public URL
  */
 export const savePhoto = async (file: Express.Multer.File, folder = 'profiles'): Promise<string> => {
-  const extension = path.extname(file.originalname).toLowerCase();
-  const filePath = `${folder}/${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`;
+  const photo = await shrinkPhoto(file);
+  const filePath = `${folder}/${Date.now()}-${Math.round(Math.random() * 1e9)}${photo.extension}`;
 
   for (let attempt = 1; ; attempt++) {
     // upsert keeps a retry safe if an earlier attempt landed but its response was lost
-    const { error } = await storage.upload(filePath, file.buffer, {
-      contentType: file.mimetype,
+    const { error } = await storage.upload(filePath, photo.buffer, {
+      contentType: photo.contentType,
       upsert: true,
     });
 

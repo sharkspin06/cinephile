@@ -3,19 +3,16 @@
 import { API_URL } from '@/lib/config';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles, X, Heart, Star, MessageCircle, User, Zap, Home, Users, LogOut, MapPin, Film, ChevronUp, ChevronDown, Moon, GraduationCap, PawPrint, Wine, Cigarette, Navigation, Target, UserRound } from 'lucide-react';
+import { X, Heart, Star, MapPin, Film, ChevronUp } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
-import ThemeToggle from '@/components/ThemeToggle';
-import LogoutDialog from '@/components/LogoutDialog';
-import PhotoCarousel from '@/components/PhotoCarousel';
 import MatchModal from '@/components/MatchModal';
 import ProfileSheet from '@/components/ProfileSheet';
 import { getMyUserId, markMatchesSeen } from '@/lib/seenMatches';
-import { notificationService } from '@/lib/notifications';
 import { refreshLocationIfPermitted } from '@/lib/permissions';
 import { useLiveUpdates } from '@/lib/liveEvents';
-import { clearLocalSession } from '@/lib/safety';
 import BottomNav from '@/components/BottomNav';
+import { isHydrated, isCached, useCachedState } from '@/lib/pageCache';
+import VerifiedBadge from '@/components/VerifiedBadge';
 
 // While "No more profiles" is showing, look for people who joined this often
 const EMPTY_STACK_REFRESH_MS = 60 * 1000;
@@ -26,16 +23,16 @@ const EXIT_MS = 320;
 export default function DiscoverPage() {
   const router = useRouter();
   const { isDarkMode } = useTheme();
-  const [currentProfile, setCurrentProfile] = useState(0);
-  const [mounted, setMounted] = useState(false);
+  const [currentProfile, setCurrentProfile] = useCachedState('discover-index', 0);
+  // Only the app's very first page waits a render before showing (lib/pageCache.ts)
+  const [mounted, setMounted] = useState(isHydrated);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [showProfileDetails, setShowProfileDetails] = useState(false);
-  const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [hasDragged, setHasDragged] = useState(false);
-  const [profiles, setProfiles] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [profiles, setProfiles] = useCachedState<any[]>('discover-profiles', []);
+  const [loading, setLoading] = useState(!isCached('discover-profiles'));
   // Swipe animation: the card flying out, then the next one easing in
   const [exitDirection, setExitDirection] = useState<'left' | 'right' | null>(null);
   const [entering, setEntering] = useState(false);
@@ -68,7 +65,8 @@ export default function DiscoverPage() {
     if (savedSeenIds) {
       setSeenProfileIds(JSON.parse(savedSeenIds));
     }
-    fetchProfiles();
+    // Coming back keeps your place in the stack and only adds people who joined since
+    fetchProfiles(isCached('discover-profiles') ? 'append' : 'replace');
     fetchLikedYouCount();
     fetchUnreadCount();
     // Keeps distances current if the user has moved; no prompt, throttled, no-op without permission
@@ -129,7 +127,7 @@ export default function DiscoverPage() {
         
         // Transform API data to match component format
         const transformedProfiles = unseenProfiles.map((profile: any) => {
-          let imageUrl = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&h=1200&fit=crop';
+          let imageUrl = '/images/no-photo.svg';
           
           if (profile.photos?.[0]) {
             const photoPath = profile.photos[0];
@@ -161,6 +159,7 @@ export default function DiscoverPage() {
             gender: profile.gender || '',
             preferredGender: profile.preferredGender || [],
             relationshipGoals: profile.relationshipGoals || [],
+            verified: Boolean(profile.verified),
             matchScore: profile.matchScore || 0,
             topFilms: (profile.topFilms || []).map((poster: string) => ({ 
               poster: poster.startsWith('http') ? poster : `${API_URL}${poster}` 
@@ -232,15 +231,7 @@ export default function DiscoverPage() {
     }
   };
 
-  const handleLogout = () => {
-    setShowLogoutModal(true);
-  };
 
-  const confirmLogout = () => {
-    setShowLogoutModal(false);
-    clearLocalSession();
-    router.replace('/');
-  };
 
   const profile = profiles[currentProfile];
 
@@ -380,7 +371,7 @@ export default function DiscoverPage() {
     setEntering(true);
   };
 
-  const handleCardClick = (e: React.MouseEvent) => {
+  const handleCardClick = () => {
     // Only open modal if user didn't drag
     if (!hasDragged) {
       setShowProfileDetails(true);
@@ -447,38 +438,14 @@ export default function DiscoverPage() {
     />
   );
 
-  if (!mounted || loading) {
-    return (
-      <>
-        <div className="theme-surface min-h-screen bg-gray-50 flex items-center justify-center">
-          <div className="text-gray-600">Loading profiles...</div>
-        </div>
-        {matchModal}
-      </>
-    );
-  }
+  if (!mounted) return null;
 
   if (profiles.length === 0) {
     return (
       <div className={`min-h-screen flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        {/* Header */}
-        <header className={`min-h-[72px] ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border-b px-6 py-4 flex items-center justify-center relative`}>
-          {/* Theme Toggle */}
-          <div className="absolute left-6">
-            <ThemeToggle />
-          </div>
-          {/* Logout Button */}
-          <button
-            onClick={handleLogout}
-            className={`absolute right-6 flex items-center gap-2 px-4 py-2 transition-all duration-200 ease-out ${isDarkMode ? 'text-gray-300 hover:text-[#1f2937]' : 'text-gray-600 hover:text-[#1f2937]'}`}
-          >
-            <LogOut className="w-5 h-5" />
-            <span className="text-sm font-medium">Logout</span>
-          </button>
-        </header>
 
         {/* Main Content */}
-        <main className="flex-1 flex items-center justify-center p-4 pb-24">
+        <main className={`flex-1 flex items-center justify-center p-4 pb-24 ${loading ? 'invisible' : 'animate-fadeIn'}`}>
           <div className="text-center">
             <p className={`text-xl mb-4 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>No more profiles to show</p>
             <button 
@@ -492,42 +459,22 @@ export default function DiscoverPage() {
 
         {/* Bottom Navigation */}
         <BottomNav active="discover" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
-        <LogoutDialog
-          open={showLogoutModal}
-          onCancel={() => setShowLogoutModal(false)}
-          onConfirm={confirmLogout}
-          isDarkMode={isDarkMode}
-        />
         {matchModal}
       </div>
     );
   }
 
   return (
-    <div className={`min-h-screen flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      {/* Header */}
-      <header className={`min-h-[72px] ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border-b px-6 py-4 flex items-center justify-center relative`}>
-        {/* Theme Toggle */}
-        <div className="absolute left-6">
-          <ThemeToggle />
-        </div>
-
-        {/* Logout Button */}
-        <button
-          onClick={handleLogout}
-          className={`absolute right-6 flex items-center gap-2 px-4 py-2 transition-all duration-200 ease-out ${isDarkMode ? 'text-gray-300 hover:text-[#1f2937]' : 'text-gray-600 hover:text-[#1f2937]'}`}
-        >
-          <LogOut className="w-5 h-5" />
-          <span className="text-sm font-medium">Logout</span>
-        </button>
-      </header>
+    // Exactly one screen tall: the card shrinks to fit, so the buttons never need scrolling to reach
+    <div className={`h-[calc(100dvh-var(--safe-top))] overflow-hidden flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
 
       {/* Main Content */}
-      <main className="flex-1 flex items-center justify-center px-4 pt-4 pb-28">
-        <div className="w-full max-w-sm tablet:max-w-none tablet:w-[min(28rem,calc((100dvh-310px)*0.62))] flex flex-col items-center">
+      {/* Bottom padding keeps clear of the floating bottom bar */}
+      <main className="flex-1 min-h-0 flex items-center justify-center px-4 pt-3 pb-[calc(5.75rem+var(--safe-bottom))]">
+        <div className="w-full h-full max-h-[700px] max-w-sm tablet:max-w-none tablet:w-[min(28rem,calc((100dvh-310px)*0.62))] flex flex-col items-center">
           {/* Profile Card */}
           <div
-            className="relative w-full h-[min(620px,calc(100dvh-260px))] min-h-[460px] tablet:h-auto tablet:min-h-0 tablet:aspect-[31/50] rounded-[28px] overflow-hidden bg-[#111827] shadow-[0_24px_50px_-12px_rgba(0,0,0,0.45)] ring-1 ring-black/5 cursor-grab active:cursor-grabbing select-none touch-pan-y will-change-transform"
+            className="relative w-full flex-1 min-h-0 rounded-[28px] overflow-hidden bg-[#111827] shadow-[0_24px_50px_-12px_rgba(0,0,0,0.45)] ring-1 ring-black/5 cursor-grab active:cursor-grabbing select-none touch-pan-y will-change-transform"
             style={(() => {
               // Flying out: keep the drag's height and tilt, carry on well past the screen edge
               if (exitDirection) {
@@ -571,7 +518,7 @@ export default function DiscoverPage() {
                     draggable={false}
                     className="w-full h-full object-cover"
                     onError={(e) => {
-                      e.currentTarget.src = 'https://via.placeholder.com/400x600/1f2937/ffffff?text=Film';
+                      e.currentTarget.src = '/images/no-poster.svg';
                     }}
                   />
                 </div>
@@ -615,7 +562,7 @@ export default function DiscoverPage() {
               <div className="flex items-end gap-4">
                 <div className="relative flex-shrink-0">
                   {/* Story-style ring: thin fading gradient, dark gap, soft glow */}
-                  <div className="w-24 h-24 rounded-full p-[2px] bg-gradient-to-tr from-white/25 via-white/80 to-white shadow-[0_0_24px_rgba(255,255,255,0.25)]">
+                  <div className="w-20 h-20 rounded-full p-[2px] bg-gradient-to-tr from-white/25 via-white/80 to-white shadow-[0_0_24px_rgba(255,255,255,0.25)]">
                     <div className="w-full h-full rounded-full p-[3px] bg-black/70 backdrop-blur-sm">
                       <img
                         src={profile.image}
@@ -623,7 +570,7 @@ export default function DiscoverPage() {
                         draggable={false}
                         className="w-full h-full rounded-full object-cover"
                       onError={(e) => {
-                        e.currentTarget.src = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop';
+                        e.currentTarget.src = '/images/no-photo.svg';
                       }}
                     />
                     </div>
@@ -634,6 +581,7 @@ export default function DiscoverPage() {
                   <h2 className="text-[28px] leading-tight font-extrabold tracking-tight truncate">
                     {profile.name}
                     <span className="font-light text-white/90">, {profile.age}</span>
+                    {profile.verified && <VerifiedBadge className="w-6 h-6 ml-1.5 -mt-1" />}
                   </h2>
                   {profile.location && (
                     <p className="mt-1 flex items-center gap-1 text-sm text-white/80">
@@ -662,7 +610,7 @@ export default function DiscoverPage() {
                 </div>
               )}
 
-              <div className="mt-4 flex items-center justify-center gap-1 text-[11px] font-medium text-white/60">
+              <div className="mt-3 flex items-center justify-center gap-1 text-[11px] font-medium text-white/60">
                 <ChevronUp className="w-3.5 h-3.5" />
                 Tap to see full profile
               </div>
@@ -670,28 +618,28 @@ export default function DiscoverPage() {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-center gap-5 mt-6">
+          <div className="shrink-0 flex items-center justify-center gap-5 mt-3">
             <button
               onClick={() => handleSwipe('left')}
               aria-label="Pass"
-              className={`group w-16 h-16 rounded-full flex items-center justify-center shadow-[0_8px_24px_-6px_rgba(0,0,0,0.25)] transition-all duration-200 hover:scale-105 active:scale-90 ${isDarkMode ? 'bg-gray-800' : 'bg-white'}`}
+              className={`group w-14 h-14 rounded-full flex items-center justify-center shadow-[0_8px_24px_-6px_rgba(0,0,0,0.25)] transition-all duration-200 hover:scale-105 active:scale-90 ${isDarkMode ? 'bg-gray-800' : 'bg-white'}`}
             >
-              <X className="w-7 h-7 text-gray-500 group-hover:text-red-500 transition-all duration-200 ease-out" strokeWidth={3} />
+              <X className="w-6 h-6 text-gray-500 group-hover:text-red-500 transition-all duration-200 ease-out" strokeWidth={3} />
             </button>
 
             <button
               onClick={() => handleSwipe('right')}
               aria-label="Like"
-              className="w-20 h-20 rounded-full bg-[#1f2937] hover:bg-[#111827] flex items-center justify-center shadow-[0_12px_28px_-8px_rgba(17,24,39,0.7)] transition-all duration-200 hover:scale-105 active:scale-90"
+              className="w-[68px] h-[68px] rounded-full bg-[#1f2937] hover:bg-[#111827] flex items-center justify-center shadow-[0_12px_28px_-8px_rgba(17,24,39,0.7)] transition-all duration-200 hover:scale-105 active:scale-90"
             >
-              <Heart className="w-9 h-9 text-white" fill="white" />
+              <Heart className="w-8 h-8 text-white" fill="white" />
             </button>
 
             <button
               aria-label="Super like"
-              className={`group w-16 h-16 rounded-full flex items-center justify-center shadow-[0_8px_24px_-6px_rgba(0,0,0,0.25)] transition-all duration-200 hover:scale-105 active:scale-90 ${isDarkMode ? 'bg-gray-800' : 'bg-white'}`}
+              className={`group w-14 h-14 rounded-full flex items-center justify-center shadow-[0_8px_24px_-6px_rgba(0,0,0,0.25)] transition-all duration-200 hover:scale-105 active:scale-90 ${isDarkMode ? 'bg-gray-800' : 'bg-white'}`}
             >
-              <Star className="w-7 h-7 text-gray-500 group-hover:text-amber-400 group-hover:fill-amber-400 transition-all duration-200 ease-out" strokeWidth={2.5} />
+              <Star className="w-6 h-6 text-gray-500 group-hover:text-amber-400 group-hover:fill-amber-400 transition-all duration-200 ease-out" strokeWidth={2.5} />
             </button>
           </div>
         </div>
@@ -709,13 +657,6 @@ export default function DiscoverPage() {
         safety={profile?.userId ? { userId: profile.userId, onRemoved: () => removeProfile(profile.userId) } : undefined}
       />
 
-      {/* Logout confirmation */}
-      <LogoutDialog
-        open={showLogoutModal}
-        onCancel={() => setShowLogoutModal(false)}
-        onConfirm={confirmLogout}
-        isDarkMode={isDarkMode}
-      />
 
       {/* Match celebration */}
       {matchModal}

@@ -1,11 +1,11 @@
 import { Response } from 'express';
-import { PrismaClient, Like, Match } from '@prisma/client';
+import { Like, Match } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { publicUserSelect } from '../utils/location.util';
 import { blockedUserIds, isBlockedBetween } from './safety.controller';
 import { sendPush } from '../utils/push.util';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 /**
  * Check if a reciprocal like exists between two users
@@ -55,7 +55,6 @@ const createMatch = async (userId1: string, userId2: string): Promise<Match | nu
       },
     });
 
-    console.log(`[CreateMatch] Match created between ${user1Id} and ${user2Id}`);
     return match;
   } catch (error) {
     console.error('[CreateMatch] Error:', error);
@@ -96,95 +95,6 @@ const announceLike = async (req: AuthRequest, fromUserId: string, toUserId: stri
     }
   } catch (error) {
     console.error('[AnnounceLike] Error:', error);
-  }
-};
-
-export const likeUser = async (req: AuthRequest, res: Response) => {
-  try {
-    const currentUserId = req.userId!;
-    const { userId: targetUserId } = req.params;
-
-    if (currentUserId === targetUserId) {
-      return res.status(400).json({ error: 'Cannot like yourself' });
-    }
-    if (await isBlockedBetween(currentUserId, targetUserId)) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    // Create like
-    const like = await prisma.like.create({
-      data: {
-        fromUserId: currentUserId,
-        toUserId: targetUserId,
-      },
-    });
-
-    // Check if target user has also liked current user
-    const reciprocalLike = await prisma.like.findUnique({
-      where: {
-        fromUserId_toUserId: {
-          fromUserId: targetUserId,
-          toUserId: currentUserId,
-        },
-      },
-    });
-
-    let match = null;
-
-    if (reciprocalLike) {
-      // Create match (ensure user1Id < user2Id for consistency)
-      const [user1Id, user2Id] = [currentUserId, targetUserId].sort();
-
-      match = await prisma.match.create({
-        data: {
-          user1Id,
-          user2Id,
-        },
-        include: {
-          user1: {
-            select: publicUserSelect,
-          },
-          user2: {
-            select: publicUserSelect,
-          },
-        },
-      });
-    }
-
-    res.json({
-      liked: true,
-      match: match ? true : false,
-      matchData: match,
-    });
-    await announceLike(req, currentUserId, targetUserId, match?.id ?? null);
-  } catch (error) {
-    console.error('Like user error:', error);
-    res.status(500).json({ error: 'Failed to like user' });
-  }
-};
-
-export const passUser = async (req: AuthRequest, res: Response) => {
-  try {
-    const currentUserId = req.userId!;
-    const { userId: targetUserId } = req.params;
-
-    if (currentUserId === targetUserId) {
-      return res.status(400).json({ error: 'Invalid operation' });
-    }
-
-    // Create a "pass" like with a special flag (or just skip creating anything)
-    // For MVP, we'll just create a like to mark as "seen"
-    await prisma.like.create({
-      data: {
-        fromUserId: currentUserId,
-        toUserId: targetUserId,
-      },
-    });
-
-    res.json({ passed: true });
-  } catch (error) {
-    console.error('Pass user error:', error);
-    res.status(500).json({ error: 'Failed to pass user' });
   }
 };
 
@@ -289,7 +199,6 @@ export const sendLike = async (req: AuthRequest, res: Response) => {
     });
 
     if (existingLike) {
-      console.log(`[SendLike] User ${currentUserId} already liked ${likedUserId}`);
       return res.status(200).json({
         success: true,
         isMatch: false,
@@ -305,7 +214,6 @@ export const sendLike = async (req: AuthRequest, res: Response) => {
       },
     });
 
-    console.log(`[SendLike] User ${currentUserId} liked ${likedUserId}`);
 
     // Check for reciprocal like (mutual match)
     const reciprocalLike = await checkReciprocalLike(currentUserId, likedUserId);
@@ -317,7 +225,6 @@ export const sendLike = async (req: AuthRequest, res: Response) => {
       // Create match
       match = await createMatch(currentUserId, likedUserId);
       isMatch = true;
-      console.log(`[SendLike] 💕 Match created between ${currentUserId} and ${likedUserId}`);
     }
 
     res.status(200).json({
@@ -340,7 +247,6 @@ export const sendLike = async (req: AuthRequest, res: Response) => {
 export const getReceivedLikes = async (req: AuthRequest, res: Response) => {
   try {
     const currentUserId = req.userId!;
-    console.log('📥 Getting received likes for user:', currentUserId);
 
     // People you've already answered (liked back = a match, or passed) leave the Likes list
     const [likedBack, passed, blockedIds] = await Promise.all([
@@ -367,7 +273,6 @@ export const getReceivedLikes = async (req: AuthRequest, res: Response) => {
       },
     });
 
-    console.log(`Found ${likes.length} likes for user ${currentUserId}`);
 
     // Format the response to return user profiles who liked you
     const profiles = likes.map((like) => {
@@ -391,10 +296,10 @@ export const getReceivedLikes = async (req: AuthRequest, res: Response) => {
         topFilms: profile?.topFilms || [],
         preferredGender: profile?.preferredGender || [],
         relationshipGoals: profile?.relationshipGoals || [],
+        verified: profile?.verified ?? false,
       };
     });
 
-    console.log('Returning profiles:', profiles.map(p => ({ userId: p.userId, name: p.name })));
     res.json(profiles);
   } catch (error) {
     console.error('Get received likes error:', error);
@@ -471,7 +376,6 @@ export const unmatchUser = async (req: AuthRequest, res: Response) => {
       },
     });
 
-    console.log(`[Unmatch] User ${currentUserId} unmatched with ${targetUserId}`);
 
     // The other person's Matches and Messages lists drop the chat straight away
     req.app.get('io')?.to(`user:${targetUserId}`).emit('match_removed', { matchId: match.id, userId: currentUserId });

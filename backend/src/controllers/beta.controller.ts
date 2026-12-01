@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import { sendEmail } from '../utils/mailer.util';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 const MAX_NAME_LENGTH = 60;
 const MAX_EMAIL_LENGTH = 254;

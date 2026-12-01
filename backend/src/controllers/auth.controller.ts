@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
 import { defaultAgeRange, parseBirthday, ageFromBirthday, MIN_DATING_AGE } from '../utils/age-range.util';
 import { sendEmail } from '../utils/mailer.util';
 import {
@@ -24,8 +23,8 @@ import {
   signVerifiedEmailToken,
   verifiedEmailFromToken,
 } from '../utils/email-verification.util';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 // Case-insensitive so "Me@Gmail.com" and "me@gmail.com" count as the same account
 const findUserByEmail = (email: string) =>

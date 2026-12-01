@@ -50,6 +50,9 @@ model User {
   // Phones that get push notifications for this user
   pushTokens PushToken[]
 
+  // Latest selfie verification (one per user; a new attempt replaces it)
+  verificationRequest VerificationRequest?
+
   @@map("users")
 }
 
@@ -84,6 +87,10 @@ model Profile {
   preferredAgeMin    Int      @default(18)
   preferredAgeMax    Int      @default(50)
   preferredDistance  Int?     // in km, optional for MVP
+
+  // Selfie verification: a reviewer confirmed the person matches their photos. Shown as a ✓ badge.
+  verified   Boolean   @default(false)
+  verifiedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -240,4 +247,21 @@ model PushToken {
 
   @@index([userId])
   @@map("push_tokens")
+}
+
+// A selfie taken in the app while copying a random pose, waiting for (or after) manual review.
+// The selfie lives in a private storage bucket and is deleted as soon as it's reviewed.
+model VerificationRequest {
+  id           String    @id @default(uuid())
+  userId       String    @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pose         String    // the pose the person was asked to copy
+  selfiePath   String?   // path in the private "verification" bucket; null once deleted
+  status       String    @default("pending") // pending, approved or rejected
+  rejectReason String?
+  createdAt    DateTime  @default(now())
+  reviewedAt   DateTime?
+
+  @@index([status])
+  @@map("verification_requests")
 }

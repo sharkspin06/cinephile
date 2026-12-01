@@ -258,18 +258,6 @@
     }
   }
 
-  .animate-pageFade {
-    animation: pageFade 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  @keyframes pageFade {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
 
   .animate-pageIn {
     animation: pageIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
@@ -322,28 +310,8 @@
   }
 }
 
-/*
-  Cinematic login / sign-up card (AuthShell). Always dark; these refine the
-  shared dark overrides above so fields look like frosted glass on the posters.
-*/
-.dark .theme-surface.auth-shell .bg-white { background-color: #2a2e35; }
-.dark .theme-surface.auth-shell .hover\:bg-gray-100:hover { background-color: rgb(255 255 255 / 0.1); }
-.dark .theme-surface.auth-shell .border-gray-200 { border-color: rgb(255 255 255 / 0.1); }
-.dark .theme-surface.auth-shell .border-gray-300 { border-color: rgb(255 255 255 / 0.25); }
-.dark .theme-surface.auth-shell .hover\:border-gray-300:hover { border-color: rgb(255 255 255 / 0.22); }
-.dark .theme-surface.auth-shell .bg-gray-200 { background-color: rgb(255 255 255 / 0.12); }
-.dark .theme-surface.auth-shell input:not([type='range']):not([type='checkbox']):not([type='radio']) {
-  background-color: transparent;
-}
-.dark .theme-surface.auth-shell .focus-within\:border-\[\#1f2937\]:focus-within { border-color: #d1d5db; }
-.dark .theme-surface.auth-shell .focus-within\:ring-\[\#1f2937\]\/10:focus-within { --tw-ring-color: rgb(255 255 255 / 0.12); }
-.dark .theme-surface.auth-shell .text-\[\#1f2937\] { color: #f3f4f6; }
-/* Password strength colors that are too dim on the dark card */
-.dark .theme-surface.auth-shell .text-orange-600 { color: #fdba74; }
-.dark .theme-surface.auth-shell .text-amber-600 { color: #fcd34d; }
-.dark .theme-surface.auth-shell .text-lime-700 { color: #bef264; }
-/* Keep browser autofill from painting fields bright yellow/white */
-/* Login / sign-up are always light, even when the app is in dark mode */
+/* Keep browser autofill from painting login / sign-up fields bright yellow.
+   Login / sign-up are always light, even when the app is in dark mode */
 html .light input.auth-input:-webkit-autofill,
 html .light input.auth-field:-webkit-autofill {
   -webkit-text-fill-color: #111827;

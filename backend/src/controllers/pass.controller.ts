@@ -1,8 +1,7 @@
 import { Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 /**
  * Pass on a user (swipe left)
@@ -40,7 +39,6 @@ export const passUser = async (req: AuthRequest, res: Response) => {
       },
     });
 
-    console.log(`[Pass] User ${currentUserId} passed on ${passedUserId}`);
     res.status(201).json({ message: 'Pass recorded', pass });
   } catch (error) {
     console.error('[Pass] Error:', error);

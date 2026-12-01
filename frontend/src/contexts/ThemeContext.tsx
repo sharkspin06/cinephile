@@ -11,7 +11,6 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     // Load theme from localStorage on mount
@@ -23,7 +22,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setIsDarkMode(false);
       document.documentElement.classList.remove('dark');
     }
-    setMounted(true);
   }, []);
 
   const toggleTheme = () => {

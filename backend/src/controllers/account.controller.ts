@@ -1,10 +1,10 @@
 import { Response } from 'express';
 import bcrypt from 'bcrypt';
-import { PrismaClient } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { removeStoredPhoto } from '../utils/photo-storage.util';
+import { removeSelfie } from '../utils/selfie-storage.util';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
 
 /**
  * Permanently delete the signed-in account. Requires the current password, so someone holding an
@@ -27,7 +27,7 @@ export const deleteAccount = async (req: AuthRequest, res: Response) => {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, password: true, profile: { select: { photos: true } } },
+      select: { id: true, password: true, profile: { select: { photos: true } }, verificationRequest: { select: { selfiePath: true } } },
     });
     if (!user) {
       return res.status(404).json({ error: 'Account not found' });
@@ -49,7 +49,7 @@ export const deleteAccount = async (req: AuthRequest, res: Response) => {
     await prisma.user.delete({ where: { id: userId } });
 
     // Storage cleanup never blocks the deletion: failures are only logged
-    await Promise.all(photoUrls.map((url) => removeStoredPhoto(url)));
+    await Promise.all([...photoUrls.map((url) => removeStoredPhoto(url)), removeSelfie(user.verificationRequest?.selfiePath)]);
 
     // Sign out any other open sessions of this account
     req.app.get('io')?.in(`user:${userId}`).disconnectSockets(true);

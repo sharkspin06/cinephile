@@ -78,9 +78,9 @@ export class NotificationService {
     }
 
     const defaultOptions: NotificationOptions = {
-      icon: '/images/mflogo.png',
-      badge: '/images/mflogo.png',
-      tag: 'matchflix-notification',
+      icon: '/images/logo2-black.png',
+      badge: '/images/logo2-black.png',
+      tag: 'cinephile',
       requireInteraction: false,
       ...options,
     };

@@ -3,7 +3,8 @@
 import { API_URL } from '@/lib/config';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, MapPin, Briefcase, Edit2, Camera, Heart, Film, LogOut, Home as HomeIcon, Zap, MessageCircle, Users, Sparkles, UserPlus, Smile, HeartHandshake, Globe, Coffee, PawPrint, Wine, Cigarette, Moon, GraduationCap, CalendarRange, Navigation, SlidersHorizontal, UserRound, ChevronRight, Check, Clapperboard, Lock, Trash2 } from 'lucide-react';
+import { User, MapPin, Edit2, Camera, Heart, Film, LogOut, Users, Sparkles, UserPlus, Smile, HeartHandshake, PawPrint, Wine, Cigarette, Moon, GraduationCap, CalendarRange, Navigation, SlidersHorizontal, UserRound, ChevronRight, Check, Clapperboard, Lock, Trash2, ShieldCheck, ShieldAlert, Clock, Loader2, Plus, X } from 'lucide-react';
+import { api } from '@/lib/api';
 import SelectMenu from '@/components/SelectMenu';
 import BirthdayInput from '@/components/BirthdayInput';
 import OptionSheet from '@/components/OptionSheet';
@@ -52,6 +53,7 @@ const ageRangeFor = (p: { age?: number; preferredAgeMin?: number; preferredAgeMa
 import { useTheme } from '@/contexts/ThemeContext';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutDialog from '@/components/LogoutDialog';
+import RemovePhotoDialog from '@/components/RemovePhotoDialog';
 import { notificationService } from '@/lib/notifications';
 import { requestLocation } from '@/lib/permissions';
 import PermissionSettingsDialog from '@/components/PermissionSettingsDialog';
@@ -60,13 +62,27 @@ import DeleteAccountDialog from '@/components/DeleteAccountDialog';
 import { clearLocalSession } from '@/lib/safety';
 import { useLiveUpdates } from '@/lib/liveEvents';
 import BottomNav from '@/components/BottomNav';
+import { isHydrated, isCached, useCachedState } from '@/lib/pageCache';
+import VerifyDialog from '@/components/VerifyDialog';
+import VerifiedBadge from '@/components/VerifiedBadge';
+import { getVerification, type VerificationState } from '@/lib/verification';
+
+// Profile picture plus extras; matches the server's limit
+const MAX_PHOTOS = 6;
 
 export default function HomePage() {
   const router = useRouter();
   const { isDarkMode } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState<any>(null);
+  // Only the app's very first page waits a render before showing (lib/pageCache.ts)
+  const [mounted, setMounted] = useState(isHydrated);
+  const [loading, setLoading] = useState(!isCached('home-profile'));
+  const [profile, setProfile] = useCachedState<any>('home-profile', null);
+  // Selfie verification: status card under "Edit profile", and the dialog that takes the selfie
+  const [verification, setVerification] = useState<VerificationState | null>(null);
+  const [showVerify, setShowVerify] = useState(false);
+  const loadVerification = () => getVerification().then(setVerification).catch(() => {});
+  // Approved or rejected while you're here: update the card and the badge
+  useLiveUpdates(['profile'], () => fetchProfile());
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -111,6 +127,19 @@ export default function HomePage() {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [selectedProfilePic, setSelectedProfilePic] = useState<File | null>(null);
+  const [checkingPhoto, setCheckingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  // Extra photos (everything after the profile picture): added and removed straight away, not on Save
+  const [removingPhoto, setRemovingPhoto] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState<'adding' | 'removing' | null>(null);
+  const [extraPhotoError, setExtraPhotoError] = useState('');
+  // A leftover "no face" note shouldn't greet them the next time they open the editor
+  useEffect(() => {
+    if (!isEditing) {
+      setPhotoError('');
+      setExtraPhotoError('');
+    }
+  }, [isEditing]);
   const [filmSearch, setFilmSearch] = useState('');
   const [filmResults, setFilmResults] = useState<any[]>([]);
   const [searchingFilms, setSearchingFilms] = useState(false);
@@ -151,6 +180,8 @@ export default function HomePage() {
         console.log('Top films from API:', data.topFilms);
         console.log('Profile photos:', data.photos);
         setProfile(data);
+        // A new main photo removes the badge, so the verification card may need to come back
+        loadVerification();
         setEditForm({
           name: data.name || '',
           age: data.age || 0,
@@ -281,14 +312,19 @@ export default function HomePage() {
     setFilmResults([]);
   };
 
-  const removeFilm = (index: number) => {
-    const newFilms = editForm.topFilms.filter((_, i) => i !== index);
-    setEditForm({ ...editForm, topFilms: newFilms });
-  };
-
-  const handleProfilePicChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProfilePicChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // picking the same file again after an error still triggers a change
     if (file) {
+      // A profile picture has to show a face; say so now rather than when saving
+      setPhotoError('');
+      setCheckingPhoto(true);
+      const result = await api.checkFace(file);
+      setCheckingPhoto(false);
+      if (!result.ok) {
+        setPhotoError(result.error || 'Your profile picture needs to clearly show your face.');
+        return;
+      }
       setSelectedProfilePic(file);
       // Create preview URL
       const reader = new FileReader();
@@ -296,6 +332,44 @@ export default function HomePage() {
         setProfilePicPreview(reader.result as string);
       };
       reader.readAsDataURL(file);
+    }
+  };
+
+  const setPhotos = (photos: string[]) => setProfile((current: any) => (current ? { ...current, photos } : current));
+
+  const handleAddExtraPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      setExtraPhotoError('Each photo must be smaller than 15MB');
+      return;
+    }
+    setExtraPhotoError('');
+    setPhotoBusy('adding');
+    try {
+      const { photos } = await api.addPhoto(file);
+      setPhotos(photos);
+    } catch (error) {
+      setExtraPhotoError(error instanceof Error ? error.message : 'Couldn’t add that photo. Please try again.');
+    } finally {
+      setPhotoBusy(null);
+    }
+  };
+
+  const confirmRemovePhoto = async () => {
+    if (!removingPhoto) return;
+    setExtraPhotoError('');
+    setPhotoBusy('removing');
+    try {
+      const { photos } = await api.removePhoto(removingPhoto);
+      setPhotos(photos);
+      setRemovingPhoto(null);
+    } catch (error) {
+      setRemovingPhoto(null);
+      setExtraPhotoError(error instanceof Error ? error.message : 'Couldn’t remove that photo. Please try again.');
+    } finally {
+      setPhotoBusy(null);
     }
   };
 
@@ -351,8 +425,14 @@ export default function HomePage() {
             body: photoFormData,
           });
 
-          if (photoResponse.ok) {
-            console.log('Profile picture updated successfully');
+          if (!photoResponse.ok) {
+            // The rest of the profile saved; keep the editor open so they can pick another picture
+            const data = await photoResponse.json().catch(() => ({}));
+            setPhotoError(data.error || 'Your new profile picture couldn’t be saved. Please try again.');
+            setSelectedProfilePic(null);
+            setProfilePicPreview(null);
+            await fetchProfile();
+            return;
           }
         }
 
@@ -372,10 +452,13 @@ export default function HomePage() {
     }
   };
 
-  if (!mounted || loading) {
+  if (!mounted) return null;
+
+  // First visit: just the background and bottom bar (no loading screen) until the profile arrives
+  if (loading && !profile) {
     return (
-      <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'} flex items-center justify-center`}>
-        <div className={isDarkMode ? 'text-gray-300' : 'text-gray-600'}>Loading profile...</div>
+      <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
+        <BottomNav active="home" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
       </div>
     );
   }
@@ -503,6 +586,7 @@ export default function HomePage() {
                 <h2 className={`mt-5 text-[32px] leading-none font-extrabold tracking-tight ${t.title}`}>
                   {profile.name}
                   <span className={`font-light ${t.muted}`}>, {profile.age}</span>
+                  {profile.verified && <VerifiedBadge className="w-7 h-7 ml-1.5 -mt-1" />}
                 </h2>
 
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
@@ -527,6 +611,54 @@ export default function HomePage() {
                   <Edit2 className="w-4 h-4" />
                   Edit profile
                 </button>
+
+                {/* Selfie verification: one compact row; tappable unless it's waiting for review */}
+                {verification && verification.status !== 'approved' && (() => {
+                  const pending = verification.status === 'pending';
+                  const rejected = verification.status === 'rejected';
+                  const Icon = pending ? Clock : rejected ? ShieldAlert : ShieldCheck;
+                  const row = (
+                    <>
+                      <span
+                        className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center ${
+                          rejected
+                            ? isDarkMode ? 'bg-red-500/15 text-red-300' : 'bg-red-50 text-red-600'
+                            : pending
+                              ? isDarkMode ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-500'
+                              : isDarkMode ? 'bg-sky-500/15 text-sky-300' : 'bg-sky-50 text-sky-600'
+                        }`}
+                      >
+                        <Icon className="w-5 h-5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-sm font-semibold ${t.title}`}>
+                          {pending ? 'Verification under review' : rejected ? 'Verification not approved' : 'Get verified'}
+                        </span>
+                        <span className={`block mt-0.5 text-xs leading-snug ${t.muted}`}>
+                          {pending
+                            ? 'We’ll let you know when your selfie has been checked.'
+                            : rejected
+                              ? `${verification.rejectReason || 'Your selfie didn’t match your photos.'} Tap to try again.`
+                              : 'Take a quick selfie to get the blue badge.'}
+                        </span>
+                      </span>
+                      {!pending && <ChevronRight className={`w-5 h-5 shrink-0 ${t.muted}`} />}
+                    </>
+                  );
+                  const box = `mt-5 w-full max-w-xs flex items-center gap-3 rounded-2xl p-3 text-left ring-1 ${
+                    isDarkMode ? 'bg-gray-800/60 ring-gray-700' : 'bg-white ring-gray-200'
+                  }`;
+                  return pending ? (
+                    <div className={box}>{row}</div>
+                  ) : (
+                    <button
+                      onClick={() => setShowVerify(true)}
+                      className={`${box} transition-colors duration-200 ${isDarkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-50'}`}
+                    >
+                      {row}
+                    </button>
+                  );
+                })()}
 
                 {/* Profile strength */}
                 <div className="mt-7 w-full max-w-xs">
@@ -761,14 +893,69 @@ export default function HomePage() {
                     />
                     <label
                       htmlFor="profilePicInput"
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-[#1f2937] text-white rounded-lg hover:bg-[#111827] transition-all duration-200 ease-out cursor-pointer"
+                      className={`inline-flex items-center gap-2 px-4 py-2 bg-[#1f2937] text-white rounded-lg hover:bg-[#111827] transition-all duration-200 ease-out cursor-pointer ${checkingPhoto ? 'opacity-60 pointer-events-none' : ''}`}
                     >
-                      <Camera className="w-4 h-4" />
-                      <span>Change Photo</span>
+                      {checkingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                      <span>{checkingPhoto ? 'Checking photo…' : 'Change Photo'}</span>
                     </label>
-                    <p className="text-sm text-gray-500 mt-2">JPG, PNG or GIF. Max size 5MB</p>
+                    {photoError ? (
+                      <p className="text-sm text-red-500 mt-2">{photoError}</p>
+                    ) : (
+                      <p className="text-sm text-gray-500 mt-2">A clear photo of your face. JPG, PNG or GIF, up to 15MB</p>
+                    )}
                   </div>
                 </div>
+              </div>
+
+              {/* More photos: everything after the profile picture */}
+              <div>
+                <div className="flex items-baseline justify-between mb-3">
+                  <label className="block text-sm font-medium text-gray-700">More photos</label>
+                  <span className="text-xs text-gray-400">{(profile.photos || []).length}/{MAX_PHOTOS}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {(profile.photos || []).slice(1).map((photo: string) => {
+                    const src = photo.startsWith('http') ? photo : `${API_URL}${photo}`;
+                    return (
+                      <div key={photo} className="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-100 animate-fadeIn">
+                        <img
+                          src={src}
+                          alt=""
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.src = '/placeholder-avatar.png';
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setRemovingPhoto(photo)}
+                          disabled={photoBusy !== null}
+                          aria-label="Remove photo"
+                          className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center transition-colors duration-200 hover:bg-black/80 disabled:opacity-50"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {(profile.photos || []).length < MAX_PHOTOS && (
+                    <label
+                      className={`aspect-[3/4] rounded-xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center gap-1.5 text-gray-500 transition-colors duration-200 ${
+                        photoBusy ? 'opacity-60 pointer-events-none' : 'cursor-pointer hover:border-[#1f2937] hover:text-gray-700'
+                      }`}
+                    >
+                      {photoBusy === 'adding' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Plus className="w-5 h-5" />}
+                      <span className="text-xs font-medium">{photoBusy === 'adding' ? 'Adding…' : 'Add photo'}</span>
+                      <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={handleAddExtraPhoto} className="hidden" />
+                    </label>
+                  )}
+                </div>
+                {extraPhotoError ? (
+                  <p className="text-sm text-red-500 mt-2">{extraPhotoError}</p>
+                ) : (
+                  <p className="text-sm text-gray-500 mt-2">Added and removed right away. Your profile picture can be changed above.</p>
+                )}
               </div>
 
               {/* Name */}
@@ -1326,6 +1513,13 @@ export default function HomePage() {
         />
       ))}
 
+      <RemovePhotoDialog
+        photo={removingPhoto ? (removingPhoto.startsWith('http') ? removingPhoto : `${API_URL}${removingPhoto}`) : null}
+        busy={photoBusy === 'removing'}
+        onCancel={() => setRemovingPhoto(null)}
+        onConfirm={confirmRemovePhoto}
+      />
+
       {/* Logout confirmation */}
       <LogoutDialog
         open={showLogoutModal}
@@ -1356,6 +1550,7 @@ export default function HomePage() {
       )}
 
       {/* Bottom Navigation */}
+      <VerifyDialog open={showVerify} onClose={() => setShowVerify(false)} onSent={loadVerification} />
       <BottomNav active="home" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
     </div>
   );

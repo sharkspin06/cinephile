@@ -72,6 +72,7 @@ export const publicProfileSelect = {
   preferredAgeMin: true,
   preferredAgeMax: true,
   preferredDistance: true,
+  verified: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.ProfileSelect;

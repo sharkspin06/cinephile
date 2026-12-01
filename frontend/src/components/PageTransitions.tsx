@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { markHydrated } from '@/lib/pageCache';
 
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 // Subtle on purpose: a short fade with an 8px rise
@@ -23,6 +24,8 @@ export default function PageTransitions() {
   useEffect(() => {
     const first = firstRender.current;
     firstRender.current = false;
+    // From here on, pages can show straight away on navigation (lib/pageCache.ts)
+    markHydrated();
     if (reducedMotion()) return;
 
     const mains = Array.from(document.querySelectorAll('main'));

@@ -98,6 +98,8 @@ class SocketClient {
     // A match was made on another of your devices, or removed by either person
     this.socket.on('matches_changed', () => emitLive('matches'));
     this.socket.on('match_removed', () => emitLive('matches'));
+    // Your verification selfie was approved or rejected
+    this.socket.on('verification_updated', () => emitLive('profile'));
 
     // Missed events while offline: refresh everything once the connection is back
     this.socket.io.on('reconnect', () => {

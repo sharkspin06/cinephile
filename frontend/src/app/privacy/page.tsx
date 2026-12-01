@@ -41,6 +41,22 @@ const sections: LegalSection[] = [
     ),
   },
   {
+    id: 'verification',
+    title: 'Selfie verification',
+    body: (
+      <>
+        <p>Verification is optional. If you choose to get verified, you take a selfie in the app while copying a pose we show you. We use that selfie <strong>only</strong> to check that you&apos;re the person in your profile photos.</p>
+        <ul>
+          <li>A member of our team compares your selfie with your profile photos by eye. We don&apos;t create a face scan or biometric template.</li>
+          <li>The selfie is kept in private storage that other users can never see.</li>
+          <li>It&apos;s deleted as soon as it has been reviewed, whether it&apos;s approved or not. If you delete your account before then, it&apos;s deleted with your account.</li>
+          <li>We keep only the result (verified or not, and when), which shows as a badge on your profile.</li>
+          <li>Changing your main profile photo removes the badge until you verify again.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: 'see',
     title: 'What other users can see',
     body: (
