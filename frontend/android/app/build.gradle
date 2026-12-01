@@ -17,8 +17,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Raise versionCode by 1 for every upload to Google Play (it must always increase);
         // versionName is what people see in the store.
-        versionCode 7
-        versionName "1.1"
+        versionCode 8
+        versionName "1.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
