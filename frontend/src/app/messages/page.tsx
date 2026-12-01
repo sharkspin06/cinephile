@@ -65,22 +65,23 @@ export default function MessagesPage() {
     fetchMessages();
     fetchLikedYouCount();
 
+    // Listen for new message notifications and update the conversation list
+    const onNotification = (notification: any) => {
+      if (notification.type === 'new_message') {
+        updateConversationWithNewMessage(notification.matchId, notification.message);
+      }
+    };
+
     // Connect to Socket.IO for real-time updates
     const token = localStorage.getItem('token');
     if (token) {
       socketClient.connect(token);
-
-      // Listen for new message notifications
-      socketClient.onNotification((notification: any) => {
-        if (notification.type === 'new_message') {
-          // Update the conversation list with new message
-          updateConversationWithNewMessage(notification.matchId, notification.message);
-        }
-      });
+      socketClient.onNotification(onNotification);
     }
 
     return () => {
-      socketClient.offNotification();
+      // Only this page's listener: the app-wide message popup keeps working
+      socketClient.offNotification(onNotification);
     };
   }, []);
 

@@ -71,8 +71,12 @@ class SocketClient {
       );
     });
 
-    // New message notification, unless it's your own message or you're already in that chat
-    this.socket.on('new_message', (data: any) => {
+    // New message notification, unless it's your own message or you're already in that chat.
+    // Listens to `notification` (sent to your personal room for every message), not `new_message`
+    // (only sent to people who have that chat open), so it works on every screen.
+    this.socket.on('notification', (notification: any) => {
+      if (notification?.type !== 'new_message') return;
+      const data = notification.message;
       if (!data?.senderId || data.senderId === this.myUserId) return;
       emitLive('messages');
       if (window.location.search.includes(`userId=${data.senderId}`)) return;
@@ -201,7 +205,8 @@ class SocketClient {
     this.socket?.on('notification', callback);
   }
 
-  offNotification(callback?: (...args: any[]) => void) {
+  // Always pass the callback: with none, socket.io would also remove the app-wide message popup listener
+  offNotification(callback: (...args: any[]) => void) {
     this.socket?.off('notification', callback);
   }
 
