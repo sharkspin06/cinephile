@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { Home, Heart, MessageCircle, Users } from 'lucide-react';
+import { useUnreadCount } from '@/lib/unreadCount';
 
 export type NavTab = 'home' | 'liked' | 'discover' | 'messages' | 'matches';
 
@@ -28,8 +29,6 @@ interface BottomNavProps {
   isDarkMode: boolean;
   /** Badge on Liked */
   likedYouCount?: number;
-  /** Badge on Messages */
-  unreadCount?: number;
   /** In the page's own layout instead of floating over it (the chat screen) */
   inline?: boolean;
   hidden?: boolean;
@@ -38,8 +37,10 @@ interface BottomNavProps {
 const badge = (count: number) => (count > 9 ? '9+' : String(count));
 
 /** The app's bottom bar: a rounded bubble floating above the bottom edge, with the current tab filled in */
-export default function BottomNav({ active, isDarkMode, likedYouCount = 0, unreadCount = 0, inline = false, hidden = false }: BottomNavProps) {
+export default function BottomNav({ active, isDarkMode, likedYouCount = 0, inline = false, hidden = false }: BottomNavProps) {
   const router = useRouter();
+  // Badge on Messages: shared across screens and kept live (lib/unreadCount.ts)
+  const unreadCount = useUnreadCount();
   if (hidden) return null;
 
   const counts: Partial<Record<NavTab, number>> = { liked: likedYouCount, messages: unreadCount };

@@ -100,6 +100,10 @@ class SocketClient {
     });
 
     // A match was made on another of your devices, or removed by either person
+    // You read a chat (here or on another device): the unread badge goes down
+    this.socket.on('messages_read', (data: any) => {
+      if (data?.readerId === this.myUserId) emitLive('messages');
+    });
     this.socket.on('matches_changed', () => emitLive('matches'));
     this.socket.on('match_removed', () => emitLive('matches'));
     // Your verification selfie was approved or rejected

@@ -89,8 +89,6 @@ export default function HomePage() {
   const [likedYouCount, setLikedYouCount] = useState(0);
   // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
   useLiveUpdates(['likes'], () => fetchLikedYouCount());
-  useLiveUpdates(['messages'], () => fetchUnreadCount());
-  const [unreadCount, setUnreadCount] = useState(0);
   const [editForm, setEditForm] = useState({
     name: '',
     age: 18,
@@ -148,7 +146,6 @@ export default function HomePage() {
     setMounted(true);
     fetchProfile();
     fetchLikedYouCount();
-    fetchUnreadCount();
     
     // Request notification permission
     notificationService.requestPermission().then((granted) => {
@@ -239,25 +236,6 @@ export default function HomePage() {
     }
   };
 
-  const fetchUnreadCount = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      const response = await fetch(`${API_URL}/api/messages/unread/count`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setUnreadCount(data.unreadCount || 0);
-      }
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
-    }
-  };
 
   const handleLogout = () => {
     setShowLogoutModal(true);
@@ -458,7 +436,7 @@ export default function HomePage() {
   if (loading && !profile) {
     return (
       <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <BottomNav active="home" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
+        <BottomNav active="home" isDarkMode={isDarkMode} likedYouCount={likedYouCount} />
       </div>
     );
   }
@@ -1552,7 +1530,7 @@ export default function HomePage() {
 
       {/* Bottom Navigation */}
       <VerifyDialog open={showVerify} onClose={() => setShowVerify(false)} onSent={loadVerification} />
-      <BottomNav active="home" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
+      <BottomNav active="home" isDarkMode={isDarkMode} likedYouCount={likedYouCount} />
     </div>
   );
 }

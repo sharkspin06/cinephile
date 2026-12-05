@@ -55,8 +55,6 @@ export default function DiscoverPage() {
   const [likedYouCount, setLikedYouCount] = useState(0);
   // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
   useLiveUpdates(['likes'], () => fetchLikedYouCount());
-  useLiveUpdates(['messages'], () => fetchUnreadCount());
-  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     setMounted(true);
@@ -68,7 +66,6 @@ export default function DiscoverPage() {
     // Coming back keeps your place in the stack and only adds people who joined since
     fetchProfiles(isCached('discover-profiles') ? 'append' : 'replace');
     fetchLikedYouCount();
-    fetchUnreadCount();
     // Keeps distances current if the user has moved; no prompt, throttled, no-op without permission
     refreshLocationIfPermitted();
   }, []);
@@ -211,25 +208,6 @@ export default function DiscoverPage() {
     }
   };
 
-  const fetchUnreadCount = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      const response = await fetch(`${API_URL}/api/messages/unread/count`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setUnreadCount(data.unreadCount || 0);
-      }
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
-    }
-  };
 
 
 
@@ -458,7 +436,7 @@ export default function DiscoverPage() {
         </main>
 
         {/* Bottom Navigation */}
-        <BottomNav active="discover" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
+        <BottomNav active="discover" isDarkMode={isDarkMode} likedYouCount={likedYouCount} />
         {matchModal}
       </div>
     );
@@ -646,7 +624,7 @@ export default function DiscoverPage() {
       </main>
 
       {/* Bottom Navigation */}
-      <BottomNav active="discover" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
+      <BottomNav active="discover" isDarkMode={isDarkMode} likedYouCount={likedYouCount} />
 
       {/* Full profile */}
       <ProfileSheet

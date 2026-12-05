@@ -27,17 +27,14 @@ export default function MatchesPage() {
   const [loading, setLoading] = useState(!isCached('matches'));
   // Only the app's very first page waits a render before showing (lib/pageCache.ts)
   const [mounted, setMounted] = useState(isHydrated);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [likedYouCount, setLikedYouCount] = useState(0);
   // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
   useLiveUpdates(['likes'], () => fetchLikedYouCount());
   useLiveUpdates(['matches'], () => fetchMatches());
-  useLiveUpdates(['messages'], () => fetchUnreadCount());
 
   useEffect(() => {
     setMounted(true);
     fetchMatches();
-    fetchUnreadCount();
     fetchLikedYouCount();
   }, []);
 
@@ -95,25 +92,6 @@ export default function MatchesPage() {
     }
   };
 
-  const fetchUnreadCount = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      const response = await fetch(`${API_URL}/api/messages/unread/count`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setUnreadCount(data.unreadCount || 0);
-      }
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
-    }
-  };
 
   const fetchLikedYouCount = async () => {
     try {
@@ -253,7 +231,7 @@ export default function MatchesPage() {
 
 
       {/* Bottom Navigation */}
-      <BottomNav active="matches" isDarkMode={isDarkMode} likedYouCount={likedYouCount} unreadCount={unreadCount} />
+      <BottomNav active="matches" isDarkMode={isDarkMode} likedYouCount={likedYouCount} />
 
     </div>
   );

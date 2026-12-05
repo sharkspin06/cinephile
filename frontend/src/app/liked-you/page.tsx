@@ -27,13 +27,10 @@ export default function LikedYouPage() {
   const [mounted, setMounted] = useState(isHydrated);
   // Updates the moment someone likes you, you match, or a message arrives (lib/liveEvents.ts)
   useLiveUpdates(['likes'], () => fetchLikedYouProfiles());
-  useLiveUpdates(['messages'], () => fetchUnreadCount());
-  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     setMounted(true);
     fetchLikedYouProfiles();
-    fetchUnreadCount();
   }, []);
 
 
@@ -90,25 +87,6 @@ export default function LikedYouPage() {
     }
   };
 
-  const fetchUnreadCount = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      const response = await fetch(`${API_URL}/api/messages/unread/count`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setUnreadCount(data.unreadCount || 0);
-      }
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
-    }
-  };
 
   if (!mounted) return null;
 
@@ -230,7 +208,7 @@ export default function LikedYouPage() {
       </main>
 
       {/* Bottom Navigation */}
-      <BottomNav active="liked" isDarkMode={isDarkMode} unreadCount={unreadCount} />
+      <BottomNav active="liked" isDarkMode={isDarkMode} />
 
     </div>
   );
