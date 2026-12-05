@@ -43,6 +43,12 @@ export const getConversations = async (req: AuthRequest, res: Response) => {
           },
           take: 1,
         },
+        // Messages from the other person you haven't read yet (the "new" badge on each chat)
+        _count: {
+          select: {
+            messages: { where: { read: false, senderId: { not: currentUserId } } },
+          },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -63,6 +69,7 @@ export const getConversations = async (req: AuthRequest, res: Response) => {
         matchId: match.id,
         user: otherUser,
         lastMessage,
+        unreadCount: match._count.messages,
         createdAt: match.createdAt,
       };
     });

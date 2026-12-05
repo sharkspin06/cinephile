@@ -7,6 +7,7 @@ import { Heart, MessageCircle, Search, MoreVertical, UserX, X, Sparkles } from '
 import { socketClient } from '@/lib/socket';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLiveUpdates } from '@/lib/liveEvents';
+import { useUnreadCount } from '@/lib/unreadCount';
 import BottomNav from '@/components/BottomNav';
 import { isHydrated, isCached, useCachedState } from '@/lib/pageCache';
 
@@ -59,6 +60,17 @@ export default function MessagesPage() {
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const observerTarget = useRef<HTMLDivElement>(null);
+  const userIdRef = useRef<string | null>(null);
+  // Total unread across all chats (not just the ones loaded so far), kept live; same number as the Messages tab badge
+  const totalUnread = useUnreadCount();
+  if (userIdRef.current === null && typeof window !== 'undefined') {
+    try {
+      userIdRef.current = JSON.parse(atob((localStorage.getItem('token') || '').split('.')[1])).userId ?? null;
+    } catch {}
+  }
+
+  const markConversationRead = (matchId: string) =>
+    setMessages((prev) => prev.map((m) => (m.id === matchId && m.unreadCount ? { ...m, unreadCount: 0 } : m)));
 
   useEffect(() => {
     setMounted(true);
@@ -72,16 +84,23 @@ export default function MessagesPage() {
       }
     };
 
+    // You read a chat (e.g. on another device): it's no longer new
+    const onMessagesRead = (data: { matchId: string; readerId: string }) => {
+      if (data.readerId === userIdRef.current) markConversationRead(data.matchId);
+    };
+
     // Connect to Socket.IO for real-time updates
     const token = localStorage.getItem('token');
     if (token) {
       socketClient.connect(token);
       socketClient.onNotification(onNotification);
+      socketClient.onMessagesRead(onMessagesRead);
     }
 
     return () => {
-      // Only this page's listener: the app-wide message popup keeps working
+      // Only this page's listeners: the app-wide message popup keeps working
       socketClient.offNotification(onNotification);
+      socketClient.offMessagesRead(onMessagesRead);
     };
   }, []);
 
@@ -168,7 +187,13 @@ export default function MessagesPage() {
             avatar: avatarUrl,
             lastMessage: conv.lastMessage ? (conv.lastMessage.content || (conv.lastMessage.imageUrl ? '📷 Photo' : '')) || 'No messages yet' : 'No messages yet',
             timestamp: conv.lastMessage?.createdAt || conv.createdAt,
-            unreadCount: 0,
+            // From the server; if it doesn't send one, their last message being unread still marks the chat as new
+            unreadCount:
+              typeof conv.unreadCount === 'number'
+                ? conv.unreadCount
+                : conv.lastMessage && !conv.lastMessage.read && conv.lastMessage.senderId !== userIdRef.current
+                  ? 1
+                  : 0,
             isOnline: false,
           };
         });
@@ -203,6 +228,8 @@ export default function MessagesPage() {
           ...updated[existingIndex],
           lastMessage: message.content || (message.imageUrl ? '📷 Photo' : ''),
           timestamp: message.createdAt,
+          // Their message is new until you open the chat
+          unreadCount: (updated[existingIndex].unreadCount || 0) + 1,
         };
         
         // Move to top
@@ -293,7 +320,7 @@ export default function MessagesPage() {
                 }`}
               >
                 <MessageCircle className="w-4 h-4" />
-                {messages.reduce((sum, m) => sum + (m.unreadCount || 0), 0)}
+                {totalUnread > 99 ? '99+' : totalUnread}
               </span>
             </div>
 
@@ -403,7 +430,10 @@ export default function MessagesPage() {
                 return (
                   <div key={message.id} className="relative group/item">
                     <div
-                      onClick={() => router.push(`/messages/chat?userId=${message.userId}`)}
+                      onClick={() => {
+                        markConversationRead(message.id);
+                        router.push(`/messages/chat?userId=${message.userId}`);
+                      }}
                       className={`w-full px-3 py-3 rounded-2xl flex items-center gap-3.5 cursor-pointer ${
                         isDarkMode ? 'hover:bg-gray-800' : 'hover:bg-white hover:shadow-sm'
                       }`}
@@ -413,7 +443,7 @@ export default function MessagesPage() {
                         <img
                           src={message.avatar}
                           alt={message.name}
-                          className={`w-14 h-14 rounded-full object-cover ${unread ? 'ring-2 ring-offset-2 ring-[#1f2937]' : ''} ${
+                          className={`w-14 h-14 rounded-full object-cover ${unread ? 'ring-2 ring-offset-2 ring-blue-600' : ''} ${
                             isDarkMode ? 'ring-offset-gray-900' : 'ring-offset-gray-50'
                           }`}
                           onError={(e) => {
@@ -431,14 +461,23 @@ export default function MessagesPage() {
 
                       {/* Name, preview, time */}
                       <div className="flex-1 min-w-0 pr-9">
-                        <div className="flex items-baseline justify-between gap-3">
+                        <div className="flex items-baseline gap-2">
                           <h3
-                            className={`truncate text-[15px] ${unread ? 'font-bold' : 'font-semibold'} ${
+                            className={`min-w-0 truncate text-[15px] ${unread ? 'font-bold' : 'font-semibold'} ${
                               isDarkMode ? 'text-gray-100' : 'text-gray-900'
                             }`}
                           >
                             {message.name}
                           </h3>
+                          {unread && (
+                            <span
+                              aria-label={`${message.unreadCount} new ${message.unreadCount === 1 ? 'message' : 'messages'}`}
+                              className="flex-shrink-0 self-center h-5 px-2 rounded-full bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wide inline-flex items-center"
+                            >
+                              {message.unreadCount > 1 ? `${message.unreadCount > 9 ? '9+' : message.unreadCount} new` : 'New'}
+                            </span>
+                          )}
+                          <span className="flex-1" />
                           <span
                             className={`flex-shrink-0 text-xs ${
                               unread ? (isDarkMode ? 'text-gray-200 font-semibold' : 'text-gray-900 font-semibold') : 'text-gray-400'
@@ -457,11 +496,6 @@ export default function MessagesPage() {
                           >
                             {message.lastMessage}
                           </p>
-                          {unread && (
-                            <span className="flex-shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-[#1f2937] text-white text-[11px] font-bold flex items-center justify-center">
-                              {message.unreadCount}
-                            </span>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -519,7 +553,7 @@ export default function MessagesPage() {
           {/* Observer target for infinite scroll */}
           {hasMore && !loadingMore && filteredMessages.length > 0 && <div ref={observerTarget} className="h-4" />}
           {/* End of list */}
-          {!hasMore && filteredMessages.length > 0 && (
+          {!hasMore && filteredMessages.length > 0 && !filteredMessages.some((m) => m.unreadCount > 0) && (
             <p className={`text-center py-8 text-xs ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>You&apos;re all caught up</p>
           )}
         </div>
