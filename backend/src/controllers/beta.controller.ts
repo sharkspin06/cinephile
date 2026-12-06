@@ -67,3 +67,124 @@ export const joinBeta = async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 };
+
+/* ---------- Beta tester feedback form (/beta-feedback) ---------- */
+
+/** Where feedback goes: BETA_FEEDBACK_EMAIL if set, otherwise the Cinephile support inbox */
+const feedbackInbox = () => process.env.BETA_FEEDBACK_EMAIL || 'cinephilesupport01@gmail.com';
+
+const MAX_ANSWER_LENGTH = 4000;
+const MAX_BUGS = 20;
+
+/** Every question on the form, grouped as on the page. Only these keys are read from the request. */
+const FEEDBACK_SECTIONS: { title: string; fields: [key: string, label: string][] }[] = [
+  { title: 'About you', fields: [
+    ['name', 'Name or nickname'], ['email', 'Email'], ['phone_model', 'Phone model'], ['os', 'OS and version'],
+    ['app_version', 'App version'], ['dates_tested', 'Dates tested'], ['times_opened', 'Times opened the app'],
+    ['using_for', 'Using Cinephile for'],
+  ] },
+  { title: 'First impressions and sign-up', fields: [
+    ['signup_ease', 'Ease of sign-up (1–5)'], ['purpose_clear', 'Clear what the app does (1–5)'],
+    ['first_screen', 'First screen made them keep going (1–5)'], ['signup_issues', 'Sign-up problems or confusion'],
+    ['one_sentence', 'Cinephile in one sentence'],
+  ] },
+  { title: 'Profile and film taste', fields: [
+    ['profile_setup', 'Profile setup was easy (1–5)'], ['adding_films', 'Adding films, genres, directors was easy (1–5)'],
+    ['profile_reflects_taste', 'Profile shows their taste (1–5)'], ['missing_films', 'Missing or hard-to-find films'],
+    ['profile_wishes', 'Wanted on a profile'],
+  ] },
+  { title: 'Matching and discovery', fields: [
+    ['matches_share_taste', 'People shown shared their taste (1–5)'], ['modes_clear', 'Dating / friend modes clear (1–5)'],
+    ['match_reason_clear', 'Understood why matched (1–5)'], ['enough_people', 'Enough people to browse (1–5)'],
+    ['match_count', 'Matches or connections'], ['bad_matches', 'Matches that felt off'],
+  ] },
+  { title: 'Chat and connecting', fields: [
+    ['chat_natural', 'Starting a conversation felt natural (1–5)'], ['chat_reliable', 'Messages reliable (1–5)'],
+    ['icebreakers', 'Film prompts helped break the ice (1–5)'], ['felt_safe', 'Felt safe (1–5)'],
+    ['chat_blockers', 'Chatted with anyone / what held them back'],
+  ] },
+  { title: 'Design, speed and stability', fields: [
+    ['look_feel', 'Look and feel (1–5)'], ['navigation', 'Finding their way around (1–5)'], ['speed', 'Loading speed (1–5)'],
+    ['stability', 'Stability (1–5)'], ['crashes', 'Crashes or freezes'],
+  ] },
+  { title: 'Overall', fields: [
+    ['overall', 'Overall rating (1–5)'], ['nps', 'Would recommend (0–10)'], ['keep_using', 'Keep using after launch'],
+    ['liked_most', 'Liked most'], ['frustrated_most', 'Frustrated most'], ['one_change', 'One thing to add or change'],
+    ['anything_else', 'Anything else'], ['followup_ok', 'Happy to do a follow-up chat'],
+  ] },
+];
+
+const cleanAnswer = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, MAX_ANSWER_LENGTH) : '');
+
+/** Emails a beta tester's answers to the Cinephile inbox */
+export const submitFeedback = async (req: Request, res: Response) => {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+
+  const answers: Record<string, string> = {};
+  for (const section of FEEDBACK_SECTIONS) for (const [key] of section.fields) answers[key] = cleanAnswer(body[key]);
+
+  const bugs = (Array.isArray(body.bugs) ? body.bugs : [])
+    .slice(0, MAX_BUGS)
+    .map((bug) => {
+      const b = (bug && typeof bug === 'object' ? bug : {}) as Record<string, unknown>;
+      return { what: cleanAnswer(b.what), steps: cleanAnswer(b.steps), expected: cleanAnswer(b.expected), severity: cleanAnswer(b.severity) };
+    })
+    .filter((b) => b.what || b.steps || b.expected);
+
+  if (!Object.values(answers).some(Boolean) && bugs.length === 0) {
+    return res.status(400).json({ error: 'Please answer at least one question before submitting.' });
+  }
+
+  const who = answers.name || answers.email || 'Anonymous tester';
+  const blank = '—';
+
+  const textSections = FEEDBACK_SECTIONS.map(
+    ({ title, fields }) => `${title.toUpperCase()}\n${fields.map(([k, label]) => `${label}: ${answers[k] || blank}`).join('\n')}`
+  );
+  const textBugs = bugs.length
+    ? `BUGS\n${bugs
+        .map((b, i) => `Bug ${i + 1} (${b.severity || 'severity not given'})\n  What happened: ${b.what || blank}\n  Steps: ${b.steps || blank}\n  Expected: ${b.expected || blank}`)
+        .join('\n\n')}`
+    : 'BUGS\nNone reported';
+
+  const cell = (value: string) => (value ? escapeHtml(value).replace(/\n/g, '<br>') : `<span style="color:#9ca3af">${blank}</span>`);
+  const htmlSections = FEEDBACK_SECTIONS.map(
+    ({ title, fields }) => `<h3 style="margin:24px 0 8px;font-size:15px;color:#111827">${escapeHtml(title)}</h3>
+<table style="width:100%;border-collapse:collapse;font-size:14px">${fields
+      .map(
+        ([k, label]) =>
+          `<tr><td style="padding:6px 12px 6px 0;border-top:1px solid #e5e7eb;color:#6b7280;vertical-align:top;width:40%">${escapeHtml(label)}</td><td style="padding:6px 0;border-top:1px solid #e5e7eb;color:#111827">${cell(answers[k])}</td></tr>`
+      )
+      .join('')}</table>`
+  );
+  const htmlBugs = bugs.length
+    ? bugs
+        .map(
+          (b, i) => `<div style="margin:8px 0;padding:12px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px">
+<b>Bug ${i + 1}</b> · ${cell(b.severity)}<br>
+<b>What happened:</b> ${cell(b.what)}<br><b>Steps:</b> ${cell(b.steps)}<br><b>Expected:</b> ${cell(b.expected)}</div>`
+        )
+        .join('')
+    : '<p style="font-size:14px;color:#6b7280">None reported</p>';
+
+  const scores = [answers.overall && `overall ${answers.overall}/5`, answers.nps && `recommend ${answers.nps}/10`].filter(Boolean).join(', ');
+
+  try {
+    await sendEmail({
+      to: feedbackInbox(),
+      subject: `Beta feedback from ${who}${scores ? ` (${scores})` : ''}`,
+      text: `New Cinephile beta feedback.\n\n${textSections.join('\n\n')}\n\n${textBugs}\n\nSent ${new Date().toISOString()}`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:640px;color:#111827">
+<h2 style="margin:0 0 4px;font-size:20px">New beta feedback</h2>
+<p style="margin:0;color:#6b7280;font-size:14px">From ${escapeHtml(who)}${scores ? ` · ${escapeHtml(scores)}` : ''}</p>
+${htmlSections.join('\n')}
+<h3 style="margin:24px 0 8px;font-size:15px;color:#111827">Bugs</h3>
+${htmlBugs}
+</div>`,
+    });
+    res.json({ sent: true });
+  } catch (error) {
+    console.error('Beta feedback email error:', error);
+    res.status(500).json({ error: 'Your feedback could not be sent right now.' });
+  }
+};

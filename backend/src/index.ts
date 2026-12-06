@@ -36,7 +36,9 @@ const allowedOrigins = [
 const corsOptions = {
   origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
     // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin || allowedOrigins.includes(origin)) {
+    // Outside production, any localhost port is fine (the dev server moves to 3001+ when 3000 is taken)
+    const localDev = process.env.NODE_ENV !== 'production' && !!origin && /^http:\/\/localhost:\d+$/.test(origin);
+    if (!origin || allowedOrigins.includes(origin) || localDev) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));

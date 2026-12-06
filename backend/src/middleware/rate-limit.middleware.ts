@@ -107,6 +107,9 @@ export const limits = {
   // Stops someone checking a long list of emails to see who has an account
   checkEmailPerIp: rateLimit({ name: 'check-email-ip', windowMs: 15 * MINUTE, max: 60, key: byIp }),
   betaPerIp: rateLimit({ name: 'beta-ip', windowMs: HOUR, max: 10, key: byIp }),
+  // Each one sends an email to the team
+  betaFeedbackPerIp: rateLimit({ name: 'beta-feedback-ip', windowMs: HOUR, max: 5, key: byIp,
+    message: 'Too many feedback forms sent. Please wait a while and try again.' }),
 
   // Each check runs the face detector
   faceCheckPerIp: rateLimit({ name: 'face-check-ip', windowMs: 10 * MINUTE, max: 30, key: byIp,

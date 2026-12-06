@@ -7,3 +7,8 @@ dist
 .next
 out
 *.tsbuildinfo
+
+# Local secrets and editor files
+apppass.txt
+frontend/android/app/google-services.json
+frontend/android/.idea/
