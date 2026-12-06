@@ -8,33 +8,10 @@ import PosterBackdrop from '@/components/PosterBackdrop';
 import BetaModals, { type BetaModal } from '@/components/BetaModals';
 import { Capacitor } from '@capacitor/core';
 
-const SPLASH_DURATION_MS = 1800;
-const SPLASH_FADE_MS = 500;
 // The live website shows the beta sign-up instead of the account buttons. The Android app build
 // (scripts/build-android.js) never includes it, and `next dev` shows the account buttons so login and
 // sign-up are the landing page while developing.
 const SHOW_BETA_PAGE = process.env.NEXT_PUBLIC_NATIVE_APP !== '1' && process.env.NODE_ENV === 'production';
-
-function SplashScreen({ visible, animateIn }: { visible: boolean; animateIn: boolean }) {
-  const [entered, setEntered] = useState(false);
-
-  useEffect(() => {
-    if (!animateIn) return;
-    const frame = requestAnimationFrame(() => setEntered(true));
-    return () => cancelAnimationFrame(frame);
-  }, [animateIn]);
-
-  return (
-    <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#1f2937] transition-opacity ${visible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-      style={{ transitionDuration: `${SPLASH_FADE_MS}ms` }}
-    >
-      <div className={`flex flex-col items-center transition-all duration-700 ease-out ${entered ? 'opacity-100 scale-100' : 'opacity-0 scale-90'}`}>
-        <p className="text-white/75 text-sm tracking-wide">What's your Letterboxd?</p>
-      </div>
-    </div>
-  );
-}
 
 function MobileProfileCard({ posters, className }: { posters: string[][]; className: string }) {
   return (
@@ -99,7 +76,8 @@ export default function Home() {
   const router = useRouter();
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [splashPhase, setSplashPhase] = useState<'show' | 'fading' | 'done'>('show');
+  // Signed-in users are sent straight to Discover; show nothing while that happens
+  const [redirecting, setRedirecting] = useState(false);
   // The website (cinephileph.com) shows the beta sign-up; the Android/iOS app keeps the account buttons
   const [isNative, setIsNative] = useState(false);
   const [betaModal, setBetaModal] = useState<BetaModal>(null);
@@ -114,41 +92,15 @@ export default function Home() {
     if (!mounted) return;
     // Signed-in users jump straight to Discover, except on the website's beta page
     const token = showBeta ? null : localStorage.getItem('token');
-
-    // Show the maroon splash once per app launch; skip it when returning to this screen
-    let seen = false;
-    try {
-      seen = sessionStorage.getItem('splashShown') === '1';
-    } catch {}
-
-    if (seen) {
-      setSplashPhase('done');
-      if (token) router.replace('/discover');
-      return;
+    if (token) {
+      setRedirecting(true);
+      router.replace('/discover');
     }
-
-    const fadeTimer = setTimeout(() => {
-      try {
-        sessionStorage.setItem('splashShown', '1');
-      } catch {}
-      if (token) {
-        router.replace('/discover');
-      } else {
-        setSplashPhase('fading');
-      }
-    }, SPLASH_DURATION_MS);
-    const doneTimer = setTimeout(() => {
-      if (!token) setSplashPhase('done');
-    }, SPLASH_DURATION_MS + SPLASH_FADE_MS);
-
-    return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(doneTimer);
-    };
   }, [mounted, showBeta, router]);
 
-  if (!mounted) {
-    return <SplashScreen visible animateIn={false} />;
+  // Same color as the landing page, so there's no flash before it (or Discover) appears
+  if (!mounted || redirecting) {
+    return <div className="fixed inset-0 bg-[#111827]" />;
   }
 
   const handleNavigation = (path: string) => {
@@ -160,7 +112,6 @@ export default function Home() {
 
   return (
     <>
-    {splashPhase !== 'done' && <SplashScreen visible={splashPhase === 'show'} animateIn />}
     {/* Always dark: the poster background needs light text whatever the app theme */}
     <div className="dark">
     <div className={`theme-surface min-h-screen flex items-center justify-center px-4 wide:px-16 relative bg-white transition-[opacity,background-color] duration-300 ${isTransitioning ? 'opacity-0' : 'opacity-100'}`}>
