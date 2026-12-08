@@ -63,17 +63,30 @@ export default function SystemBars() {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    // While scrolling, check a few times a second instead of every frame: each check is a hit test plus
+    // style reads, which on Android ate into the frame budget and made scrolling stutter.
+    // The timer always fires after the last scroll event too, so the final position is still checked.
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      if (scrollTimer === undefined) {
+        scrollTimer = setTimeout(() => {
+          scrollTimer = undefined;
+          schedule();
+        }, 120);
+      }
+    };
 
     schedule();
     // Pages swap content as they load and as you scroll, so check again whenever the screen changes
     const observer = new MutationObserver(schedule);
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
-    window.addEventListener('scroll', schedule, { passive: true, capture: true });
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('resize', schedule);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(scrollTimer);
       observer.disconnect();
-      window.removeEventListener('scroll', schedule, { capture: true });
+      window.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', schedule);
     };
   }, [pathname, isDarkMode, isLanding]);

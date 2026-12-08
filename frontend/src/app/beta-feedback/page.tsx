@@ -247,7 +247,7 @@ export default function BetaFeedbackPage() {
     <div className="dark">
     <div className="theme-surface relative min-h-screen">
       <PosterBackdrop />
-      <header className="sticky top-[var(--safe-top)] z-20 bg-white/60 backdrop-blur-lg border-b border-gray-100">
+      <header className="sticky top-[var(--safe-top)] z-20 bg-white/90 backdrop-blur-lg border-b border-gray-100">
         <div className="max-w-3xl lg:max-w-6xl mx-auto h-16 px-4 lg:px-8 flex items-center justify-center">
           <Link href="/" aria-label="Cinephile home">
             <Logo variant="logo2" className="h-8" />

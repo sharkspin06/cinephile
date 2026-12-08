@@ -7,6 +7,9 @@ const nextConfig = (phase) => ({
   // doesn't overwrite the files a running dev server depends on.
   distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
   trailingSlash: true,
+  // Built apps drop console.log/info/debug: in the Android app each one is copied over to the
+  // phone's system log, which costs time on screens that log whole objects. Errors and warnings stay.
+  ...(phase === PHASE_DEVELOPMENT_SERVER ? {} : { compiler: { removeConsole: { exclude: ['error', 'warn'] } } }),
   images: {
     unoptimized: true,
     domains: ['localhost'],

@@ -20,6 +20,7 @@ import { defaultAgeRange } from '@/lib/utils';
 import { GENDER_OPTIONS, ORIENTATION_OPTIONS, ORIENTATION_HELP } from '@/lib/identity';
 import PermissionSettingsDialog, { type PermissionKind } from '@/components/PermissionSettingsDialog';
 import GuidelinesModal from '@/components/GuidelinesModal';
+import PhotoCropDialog from '@/components/PhotoCropDialog';
 
 const STEPS = {
   ACCOUNT: 1,
@@ -161,7 +162,11 @@ export default function RegisterPage() {
     outcome: 'blocked' | 'unavailable';
   } | null>(null);
   const [photos, setPhotos] = useState<(File | null)[]>([null, null]);
-  const [checkingPhoto, setCheckingPhoto] = useState(false);
+  // Which photo slot is being checked for a face, if any
+  const [checkingPhotoIndex, setCheckingPhotoIndex] = useState<number | null>(null);
+  const checkingPhoto = checkingPhotoIndex !== null;
+  // New photo (and which slot it's for) waiting in the crop/zoom dialog
+  const [cropping, setCropping] = useState<{ file: File; index: number } | null>(null);
   const [previewUrls, setPreviewUrls] = useState<(string | null)[]>([null, null]);
   const [topFilms, setTopFilms] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -414,15 +419,18 @@ export default function RegisterPage() {
     }
 
     setError('');
-    // The first photo is the profile picture: it has to show a face
-    if (index === 0) {
-      setCheckingPhoto(true);
-      const result = await api.checkFace(file);
-      setCheckingPhoto(false);
-      if (!result.ok) {
-        setError(result.error || 'Your profile picture needs to clearly show your face.');
-        return;
-      }
+    // Every photo is cropped/zoomed first; applyPhoto picks up from there
+    setCropping({ file, index });
+  };
+
+  const applyPhoto = async (index: number, file: File) => {
+    // Every photo has to show a face (the upload checks again)
+    setCheckingPhotoIndex(index);
+    const result = await api.checkFace(file);
+    setCheckingPhotoIndex(null);
+    if (!result.ok) {
+      setError(result.error || 'Every photo needs to clearly show your face.');
+      return;
     }
 
     setPhotos((current) => current.map((photo, i) => (i === index ? file : photo)));
@@ -965,7 +973,7 @@ export default function RegisterPage() {
             <div className="grid grid-cols-2 gap-3">
               {photos.map((_, index) => (
                 <label key={index} className="aspect-[3/4] cursor-pointer rounded-lg overflow-hidden border-2 border-dashed border-gray-300 hover:border-[#1f2937] transition-all duration-200 ease-out">
-                  {index === 0 && checkingPhoto ? (
+                  {checkingPhotoIndex === index ? (
                     <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-gray-500">
                       <Loader2 className="w-6 h-6 animate-spin" />
                       <span className="text-sm">Checking photo…</span>
@@ -991,6 +999,15 @@ export default function RegisterPage() {
             <button onClick={() => continueIf(photos.every(Boolean) ? '' : 'Please add 2 photos')} disabled={checkingPhoto} className={PRIMARY_BUTTON}>
               Continue
             </button>
+            <PhotoCropDialog
+              file={cropping?.file ?? null}
+              onCancel={() => setCropping(null)}
+              onConfirm={(cropped) => {
+                const index = cropping?.index ?? 0;
+                setCropping(null);
+                applyPhoto(index, cropped);
+              }}
+            />
           </StepCard>
         )}
 

@@ -2,7 +2,7 @@ import path from 'path';
 import sharp from 'sharp';
 
 /**
- * Checks that a photo shows a person's face, for profile pictures.
+ * Checks that a photo shows a person's face. Every profile photo has to, not just the profile picture.
  *
  * Runs entirely on this server (nothing is sent anywhere): face-api's tiny face detector (a 190 KB
  * model) on TensorFlow's WebAssembly backend, so there is nothing to compile on the host. It takes
@@ -76,4 +76,4 @@ export const hasFace = async (buffer: Buffer): Promise<boolean> => {
   }
 };
 
-export const NO_FACE_MESSAGE = 'We couldn’t find a face in that photo. Your profile picture needs to clearly show your face.';
+export const NO_FACE_MESSAGE = 'We couldn’t find a face in that photo. Every photo needs to clearly show your face.';

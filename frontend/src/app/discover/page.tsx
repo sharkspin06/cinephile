@@ -28,6 +28,9 @@ export default function DiscoverPage() {
   const [mounted, setMounted] = useState(isHydrated);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  // Latest finger position and the pending frame that will show it (see handleDragMove)
+  const latestDrag = useRef({ x: 0, y: 0 });
+  const dragFrame = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
   const [showProfileDetails, setShowProfileDetails] = useState(false);
   const [hasDragged, setHasDragged] = useState(false);
@@ -363,35 +366,48 @@ export default function DiscoverPage() {
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
     setDragStart({ x: clientX, y: clientY });
+    latestDrag.current = { x: 0, y: 0 };
     setDragOffset({ x: 0, y: 0 }); // Reset offset when starting new drag
   };
 
   const handleDragMove = (e: React.MouseEvent | React.TouchEvent) => {
     if (!isDragging) return;
-    
+
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
-    
+
     const offsetX = clientX - dragStart.x;
     const offsetY = clientY - dragStart.y;
-    
+
     // Mark as dragged if movement is significant
-    if (Math.abs(offsetX) > 5 || Math.abs(offsetY) > 5) {
+    if (!hasDragged && (Math.abs(offsetX) > 5 || Math.abs(offsetY) > 5)) {
       setHasDragged(true);
     }
-    
-    setDragOffset({ x: offsetX, y: offsetY });
+
+    // Phones send several touch moves per frame; re-render once per frame with the latest position
+    latestDrag.current = { x: offsetX, y: offsetY };
+    if (!dragFrame.current) {
+      dragFrame.current = requestAnimationFrame(() => {
+        dragFrame.current = 0;
+        setDragOffset(latestDrag.current);
+      });
+    }
   };
 
   const handleDragEnd = () => {
     if (!isDragging) return;
-    
+
     setIsDragging(false);
-    
+    // Use where the finger actually ended, even if that frame hasn't rendered yet
+    cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = 0;
+    const finalOffset = latestDrag.current;
+    setDragOffset(finalOffset);
+
     const swipeThreshold = 100;
-    
-    if (Math.abs(dragOffset.x) > swipeThreshold) {
-      if (dragOffset.x > 0) {
+
+    if (Math.abs(finalOffset.x) > swipeThreshold) {
+      if (finalOffset.x > 0) {
         handleSwipe('right'); // Like
       } else {
         handleSwipe('left'); // Skip

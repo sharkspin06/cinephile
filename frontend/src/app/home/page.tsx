@@ -3,7 +3,7 @@
 import { API_URL } from '@/lib/config';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, MapPin, Edit2, Camera, Heart, Film, LogOut, Users, Sparkles, UserPlus, Smile, HeartHandshake, PawPrint, Wine, Cigarette, Moon, GraduationCap, CalendarRange, Navigation, SlidersHorizontal, UserRound, ChevronRight, Check, Clapperboard, Lock, Trash2, ShieldCheck, ShieldAlert, Clock, Loader2, Plus, X } from 'lucide-react';
+import { User, MapPin, Edit2, Camera, Heart, Film, LogOut, Users, Sparkles, UserPlus, Smile, HeartHandshake, PawPrint, Wine, Cigarette, Moon, GraduationCap, CalendarRange, Navigation, SlidersHorizontal, UserRound, ChevronRight, Check, Clapperboard, Lock, Trash2, ShieldCheck, ShieldAlert, Clock, Loader2, Plus, X, Mail } from 'lucide-react';
 import { api } from '@/lib/api';
 import SelectMenu from '@/components/SelectMenu';
 import BirthdayInput from '@/components/BirthdayInput';
@@ -54,6 +54,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutDialog from '@/components/LogoutDialog';
 import RemovePhotoDialog from '@/components/RemovePhotoDialog';
+import PhotoCropDialog from '@/components/PhotoCropDialog';
 import { notificationService } from '@/lib/notifications';
 import { requestLocation } from '@/lib/permissions';
 import PermissionSettingsDialog from '@/components/PermissionSettingsDialog';
@@ -126,6 +127,10 @@ export default function HomePage() {
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [selectedProfilePic, setSelectedProfilePic] = useState<File | null>(null);
   const [checkingPhoto, setCheckingPhoto] = useState(false);
+  // New profile picture waiting in the crop/zoom dialog
+  const [croppingPic, setCroppingPic] = useState<File | null>(null);
+  // New extra photo waiting in the crop/zoom dialog
+  const [croppingExtra, setCroppingExtra] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState('');
   // Extra photos (everything after the profile picture): added and removed straight away, not on Save
   const [removingPhoto, setRemovingPhoto] = useState<string | null>(null);
@@ -290,32 +295,42 @@ export default function HomePage() {
     setFilmResults([]);
   };
 
-  const handleProfilePicChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // A newly picked profile picture goes through the crop/zoom dialog first
+  const handleProfilePicChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ''; // picking the same file again after an error still triggers a change
-    if (file) {
-      // A profile picture has to show a face; say so now rather than when saving
-      setPhotoError('');
-      setCheckingPhoto(true);
-      const result = await api.checkFace(file);
-      setCheckingPhoto(false);
-      if (!result.ok) {
-        setPhotoError(result.error || 'Your profile picture needs to clearly show your face.');
-        return;
-      }
-      setSelectedProfilePic(file);
-      // Create preview URL
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setProfilePicPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      setPhotoError('Each photo must be smaller than 15MB');
+      return;
     }
+    setPhotoError('');
+    setCroppingPic(file);
+  };
+
+  const handleProfilePicCropped = async (file: File) => {
+    setCroppingPic(null);
+    // A profile picture has to show a face (checked after cropping, which can cut it out)
+    setPhotoError('');
+    setCheckingPhoto(true);
+    const result = await api.checkFace(file);
+    setCheckingPhoto(false);
+    if (!result.ok) {
+      setPhotoError(result.error || 'Your profile picture needs to clearly show your face.');
+      return;
+    }
+    setSelectedProfilePic(file);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setProfilePicPreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
   };
 
   const setPhotos = (photos: string[]) => setProfile((current: any) => (current ? { ...current, photos } : current));
 
-  const handleAddExtraPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Extra photos go through the crop/zoom dialog too, then upload straight away
+  const handleAddExtraPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -323,6 +338,12 @@ export default function HomePage() {
       setExtraPhotoError('Each photo must be smaller than 15MB');
       return;
     }
+    setExtraPhotoError('');
+    setCroppingExtra(file);
+  };
+
+  const handleExtraPhotoCropped = async (file: File) => {
+    setCroppingExtra(null);
     setExtraPhotoError('');
     setPhotoBusy('adding');
     try {
@@ -951,6 +972,24 @@ export default function HomePage() {
                 />
               </div>
 
+              {/* Email: shown so people know which account they're on, but it can't be changed */}
+              {profile.email && (
+                <div>
+                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                  <AuthInput
+                    type="email"
+                    name="email"
+                    icon={<Mail />}
+                    value={profile.email}
+                    onChange={() => {}}
+                    placeholder="Email"
+                    readOnly
+                    trailing={<Lock className="w-4 h-4 mr-3 text-gray-400" aria-hidden />}
+                    helperText="Your email can't be changed."
+                  />
+                </div>
+              )}
+
               {/* Birthday (age follows from it) */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-3">Birthday</label>
@@ -1491,6 +1530,9 @@ export default function HomePage() {
           onSelect={(value) => setEditForm((current) => ({ ...current, [field]: value }))}
         />
       ))}
+
+      <PhotoCropDialog themed file={croppingPic} onCancel={() => setCroppingPic(null)} onConfirm={handleProfilePicCropped} />
+      <PhotoCropDialog themed file={croppingExtra} onCancel={() => setCroppingExtra(null)} onConfirm={handleExtraPhotoCropped} />
 
       <RemovePhotoDialog
         photo={removingPhoto ? (removingPhoto.startsWith('http') ? removingPhoto : `${API_URL}${removingPhoto}`) : null}

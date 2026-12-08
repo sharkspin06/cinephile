@@ -10,24 +10,29 @@ import { prisma } from '../lib/prisma';
 
 export const getProfile = async (req: AuthRequest, res: Response) => {
   try {
-    const profile = await prisma.profile.findUnique({
+    const found = await prisma.profile.findUnique({
       where: { userId: req.userId },
+      include: { user: { select: { email: true } } },
     });
 
-    if (!profile) {
+    if (!found) {
       return res.status(404).json({ error: 'Profile not found' });
     }
+
+    // The account email is shown on Edit profile (read-only; it can't be changed there)
+    const { user, ...profile } = found;
+    const email = user.email;
 
     // Keep the stored age in step with the birthday as years pass
     if (profile.birthday) {
       const currentAge = ageFromBirthday(profile.birthday);
       if (currentAge !== profile.age) {
         const updated = await prisma.profile.update({ where: { userId: req.userId }, data: { age: currentAge } });
-        return res.json(updated);
+        return res.json({ ...updated, email });
       }
     }
 
-    res.json(profile);
+    res.json({ ...profile, email });
   } catch (error) {
     console.error('Get profile error:', error);
     res.status(500).json({ error: 'Failed to get profile' });
@@ -188,7 +193,6 @@ export const addPhoto = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    // The first photo is the profile picture, so it has to show a face
     const profile = await prisma.profile.findUnique({ where: { userId: req.userId }, select: { photos: true } });
     if (!profile) {
       return res.status(404).json({ error: 'Profile not found' });
@@ -196,7 +200,8 @@ export const addPhoto = async (req: AuthRequest, res: Response) => {
     if (profile.photos.length >= MAX_PHOTOS) {
       return res.status(400).json({ error: `You can have up to ${MAX_PHOTOS} photos. Remove one to add another.` });
     }
-    if (profile.photos.length === 0 && !(await hasFace(req.file.buffer))) {
+    // Every photo has to show a face, not just the profile picture
+    if (!(await hasFace(req.file.buffer))) {
       return res.status(400).json({ error: NO_FACE_MESSAGE, code: 'NO_FACE' });
     }
 

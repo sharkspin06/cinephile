@@ -332,6 +332,17 @@
   }
 }
 
+/*
+  Android app: no frosted-glass blur. Android's WebView re-blurs everything behind a blurred element
+  on every frame, so blurred bars over scrolling content (the bottom bar, headers) and blurred dialog
+  backdrops make scrolling and opening dialogs stutter. The bars are 90% opaque, so they read the same.
+  The website keeps the blur. (layout.tsx adds `native-app` in the Android build.)
+*/
+.native-app [class*='backdrop-blur'] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 /* Keep browser autofill from painting login / sign-up fields bright yellow.
    Login / sign-up are always light, even when the app is in dark mode */
 html .light input.auth-input:-webkit-autofill,

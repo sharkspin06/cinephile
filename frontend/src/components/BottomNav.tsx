@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Home, Heart, MessageCircle, Users } from 'lucide-react';
 import { useUnreadCount } from '@/lib/unreadCount';
@@ -41,6 +42,10 @@ export default function BottomNav({ active, isDarkMode, likedYouCount = 0, inlin
   const router = useRouter();
   // Badge on Messages: shared across screens and kept live (lib/unreadCount.ts)
   const unreadCount = useUnreadCount();
+  // Load every tab's page in the background once, so switching tabs doesn't wait on it
+  useEffect(() => {
+    TABS.forEach(({ href }) => router.prefetch(href));
+  }, [router]);
   if (hidden) return null;
 
   const counts: Partial<Record<NavTab, number>> = { liked: likedYouCount, messages: unreadCount };

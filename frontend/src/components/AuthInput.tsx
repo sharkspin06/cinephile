@@ -20,6 +20,8 @@ interface AuthInputProps {
   helperText?: React.ReactNode;
   /** Element on the right, e.g. a show-password button */
   trailing?: React.ReactNode;
+  /** Shows the value without letting it be changed */
+  readOnly?: boolean;
 }
 
 // Light-gray pill in light mode, #2a2e35 in dark mode (login / sign-up are always light)
@@ -49,11 +51,12 @@ export default function AuthInput({
   status = 'default',
   helperText,
   trailing,
+  readOnly = false,
 }: AuthInputProps) {
   return (
     <div>
       <div
-        className={`group flex items-center h-14 rounded-full pl-5 pr-2 transition-colors duration-200 ease-out ${BOX[status]}`}
+        className={`group flex items-center h-14 rounded-full pl-5 pr-2 transition-colors duration-200 ease-out ${BOX[status]} ${readOnly ? 'opacity-70 cursor-not-allowed' : ''}`}
       >
         <span className={`flex-shrink-0 transition-colors [&>svg]:w-5 [&>svg]:h-5 ${FIELD_ICON}`}>
           {icon}
@@ -69,9 +72,11 @@ export default function AuthInput({
           required={required}
           minLength={minLength}
           autoComplete={autoComplete}
+          readOnly={readOnly}
+          aria-readonly={readOnly || undefined}
           aria-invalid={status === 'error' || undefined}
           aria-describedby={helperText ? `${name}-helper` : undefined}
-          className="auth-input flex-1 min-w-0 h-full bg-transparent outline-none text-[15px] text-[#111827] placeholder:text-[#6b7280] px-3"
+          className={`auth-input flex-1 min-w-0 h-full bg-transparent outline-none text-[15px] text-[#111827] placeholder:text-[#6b7280] px-3 ${readOnly ? 'cursor-not-allowed' : ''}`}
         />
         {trailing && <div className="flex-shrink-0 flex items-center">{trailing}</div>}
       </div>
