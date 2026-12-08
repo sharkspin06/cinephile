@@ -216,12 +216,14 @@ export default function Home() {
             >
               Join the Beta Program
             </button>
-            <button
-              onClick={() => setBetaModal('learn')}
+            <a
+              href="https://www.cinephileph.website"
+              target="_blank"
+              rel="noopener noreferrer"
               className="w-full h-12 wide:h-14 px-6 inline-flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-[#1f2937] text-[15px] wide:text-base font-semibold rounded-full transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300"
             >
               Learn More
-            </button>
+            </a>
             <p className="pt-0.5 text-center text-xs wide:text-sm text-gray-500">Limited beta tester slots available.</p>
           </div>
           <BetaModals open={betaModal} setOpen={setBetaModal} />
