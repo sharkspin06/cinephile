@@ -42,6 +42,11 @@ class ApiClient {
     });
   }
 
+  /** How many people have joined the beta, and how many slots there are */
+  async getBetaCount() {
+    return this.request<{ count: number; limit: number }>('/api/beta/count');
+  }
+
   // Auth
   /** Emails a sign-up code; the address must not be registered yet */
   async sendSignupCode(email: string) {

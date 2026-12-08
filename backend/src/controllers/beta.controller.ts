@@ -7,6 +7,19 @@ const MAX_NAME_LENGTH = 60;
 const MAX_EMAIL_LENGTH = 254;
 const DEVICES = ['android', 'ios'];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** How many beta testers we take; new sign-ups close once this many have joined */
+const BETA_LIMIT = 100;
+
+/** How many people have joined the beta, for the slot counter on the landing page */
+export const getBetaCount = async (_req: Request, res: Response) => {
+  try {
+    const count = await prisma.betaSignup.count();
+    res.json({ count, limit: BETA_LIMIT });
+  } catch (error) {
+    console.error('Beta count error:', error);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  }
+};
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -51,6 +64,10 @@ export const joinBeta = async (req: Request, res: Response) => {
 
   try {
     const existing = await prisma.betaSignup.findUnique({ where: { email }, select: { id: true } });
+    // Once the beta is full only people already on the list can update their details
+    if (!existing && (await prisma.betaSignup.count()) >= BETA_LIMIT) {
+      return res.status(409).json({ error: 'Sorry, all beta tester slots are taken.' });
+    }
     await prisma.betaSignup.upsert({
       where: { email },
       create: { email, name, device },

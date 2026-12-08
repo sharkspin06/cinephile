@@ -7,6 +7,7 @@ import Wordmark from '@/components/Wordmark';
 import PosterBackdrop from '@/components/PosterBackdrop';
 import BetaModals, { type BetaModal } from '@/components/BetaModals';
 import { Capacitor } from '@capacitor/core';
+import { api } from '@/lib/api';
 
 // The live website shows the beta sign-up instead of the account buttons. The Android app build
 // (scripts/build-android.js) never includes it, and `next dev` shows the account buttons so login and
@@ -97,6 +98,18 @@ export default function Home() {
       router.replace('/discover');
     }
   }, [mounted, showBeta, router]);
+
+  // Beta slots left: fetched on load, after your own sign-up, and every 30 seconds so other people's sign-ups count it down too
+  const [betaSlots, setBetaSlots] = useState<{ count: number; limit: number } | null>(null);
+  useEffect(() => {
+    if (!mounted || !showBeta || betaModal === 'join') return;
+    const load = () => api.getBetaCount().then(setBetaSlots).catch(() => {});
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => clearInterval(timer);
+  }, [mounted, showBeta, betaModal]);
+  const slotsLeft = betaSlots ? Math.max(0, betaSlots.limit - betaSlots.count) : null;
+  const betaFull = slotsLeft === 0;
 
   // Same color as the landing page, so there's no flash before it (or Discover) appears
   if (!mounted || redirecting) {
@@ -212,9 +225,10 @@ export default function Home() {
           <div className="space-y-2.5 mt-5 wide:mt-16 wide:space-y-3">
             <button
               onClick={() => setBetaModal('join')}
-              className="w-full h-12 wide:h-14 px-6 inline-flex items-center justify-center bg-[#1f2937] hover:bg-[#111827] text-white text-[15px] wide:text-base font-semibold rounded-full transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300"
+              disabled={betaFull}
+              className="w-full h-12 wide:h-14 px-6 inline-flex items-center justify-center bg-[#1f2937] hover:bg-[#111827] text-white text-[15px] wide:text-base font-semibold rounded-full transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300 disabled:opacity-60 disabled:pointer-events-none"
             >
-              Join the Beta Program
+              {betaFull ? 'Beta Program Full' : 'Join the Beta Program'}
             </button>
             <a
               href="https://www.cinephileph.website"
@@ -224,7 +238,13 @@ export default function Home() {
             >
               Learn More
             </a>
-            <p className="pt-0.5 text-center text-xs wide:text-sm text-gray-500">Limited beta tester slots available.</p>
+            <p className="pt-0.5 text-center text-xs wide:text-sm text-gray-500" aria-live="polite">
+              {slotsLeft === null
+                ? 'Limited beta tester slots available.'
+                : betaFull
+                  ? 'All beta tester slots are taken.'
+                  : `Only ${slotsLeft} beta tester ${slotsLeft === 1 ? 'slot' : 'slots'} left.`}
+            </p>
           </div>
           <BetaModals open={betaModal} setOpen={setBetaModal} />
           </>
